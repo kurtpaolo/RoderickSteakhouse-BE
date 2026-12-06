@@ -13,4 +13,4 @@ php artisan route:clear
 php artisan config:cache
 php artisan route:cache
 
-exec apache2-foreground
+exec /usr/bin/supervisord -n -c /etc/supervisor/conf.d/roderick.conf

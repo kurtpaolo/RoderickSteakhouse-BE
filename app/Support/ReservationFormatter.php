@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
+use App\Models\ReservationRequest;
 
 class ReservationFormatter
 {
@@ -17,6 +18,7 @@ class ReservationFormatter
             'diningTable',
             'items.menuItem',
             'payments',
+            'requests',
         ]);
 
         $customer = $reservation->customer;
@@ -32,9 +34,12 @@ class ReservationFormatter
             'dining_table_id'      => $reservation->dining_table_id,
             'assigned_table'       => $reservation->diningTable?->table_number ?? 'Pending Assignment',
             'status'               => $reservation->status,
+            'cancellation_reason' => $reservation->cancellation_reason,
+            'hold_expires_at' => $reservation->hold_expires_at,
             'table_deposit_amount' => $reservation->table_deposit_amount,
             'meal_deposit_amount'  => $reservation->meal_deposit_amount,
             'total_amount'         => $reservation->total_amount,
+            'payment_summary'      => PaymentLedger::summary($reservation->id, (float)$reservation->total_amount),
             'special_requests'     => $reservation->special_requests,
             'customer'             => $customer ? [
                 'id'    => $customer->id,
@@ -45,7 +50,7 @@ class ReservationFormatter
             'preordered_items' => $reservation->items->map(fn (ReservationItem $item) => [
                 'id'                   => $item->id,
                 'menu_item_id'         => $item->menu_item_id,
-                'item_name'            => $item->menuItem?->name,
+                'item_name'            => $item->item_name ?: $item->menuItem?->name,
                 'quantity'             => $item->quantity,
                 'unit_price'           => $item->unit_price,
                 'subtotal'             => $item->subtotal,
@@ -64,6 +69,25 @@ class ReservationFormatter
                 'verified_at'          => $payment->verified_at?->toIso8601String(),
                 'admin_notes'          => $payment->admin_notes,
             ])->values(),
+            'requests' => $reservation->requests
+                ->sortByDesc('id')
+                ->map(fn (ReservationRequest $req) => [
+                    'id'                    => (int) $req->id,
+                    'request_type'          => $req->request_type,
+                    'status'                => $req->status,
+                    'reason'                => $req->reason,
+                    'proof_url'             => $req->proofUrl(),
+                    'payment_reference_no'  => $req->payment_reference_no,
+                    'requested_date'        => $req->requested_date,
+                    'requested_time_slot'   => $req->requested_time_slot,
+                    'refund_channel'        => $req->refund_channel,
+                    'refund_account_name'   => $req->refund_account_name,
+                    'refund_account_number' => $req->refund_account_number,
+                    'admin_response'        => $req->admin_response,
+                    'resolved_at'           => $req->resolved_at?->toIso8601String(),
+                    'created_at'            => $req->created_at?->toIso8601String(),
+                ])
+                ->values(),
             'created_at' => $reservation->created_at?->toIso8601String(),
         ];
     }

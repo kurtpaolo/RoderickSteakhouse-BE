@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\AdminReservationController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\ReservationRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +22,10 @@ class CancelledReservationPruner
      */
     public static function prune(?int $days = null): int
     {
+        // Financial history must be retained until an explicit archival policy is deployed.
+        if (!config('reservations.allow_permanent_deletion', false)) {
+            return 0;
+        }
         $retentionDays = max(1, $days ?? (int) config('reservations.prune_cancelled_after_days', 30));
         $cutoffDate = now()->subDays($retentionDays)->toDateString();
 
@@ -30,6 +35,7 @@ class CancelledReservationPruner
             [$batchIds, $proofKeys] = DB::transaction(function () use ($cutoffDate) {
                 $ids = Reservation::where('status', 'cancelled')
                     ->whereDate('reservation_date', '<=', $cutoffDate)
+                    ->whereDoesntHave('requests', fn ($q) => $q->where('status', 'pending'))
                     ->orderBy('id')
                     ->limit(100)
                     ->lockForUpdate()
@@ -40,10 +46,18 @@ class CancelledReservationPruner
                     return [[], []];
                 }
 
-                $keys = Payment::whereIn('reservation_id', $ids)
+                $paymentKeys = Payment::whereIn('reservation_id', $ids)
                     ->whereNotNull('proof_image_path')
-                    ->pluck('proof_image_path')
+                    ->pluck('proof_image_path');
+
+                $requestKeys = ReservationRequest::whereIn('reservation_id', $ids)
+                    ->whereNotNull('proof_image_path')
+                    ->pluck('proof_image_path');
+
+                $keys = $paymentKeys
+                    ->merge($requestKeys)
                     ->filter(fn (?string $path) => self::isR2Key($path))
+                    ->unique()
                     ->values()
                     ->all();
 
@@ -82,7 +96,8 @@ class CancelledReservationPruner
                 Cache::put(AdminReservationController::OVERVIEW_CACHE_KEY, $overviewCache, 300);
             }
 
-            Cache::put(ReservationController::AVAILABILITY_VER_KEY, time(), 3600);
+            Cache::put(ReservationController::AVAILABILITY_VER_KEY, bin2hex(random_bytes(12)), 3600);
+            MenuInventoryCache::bumpAdminSyncVersion();
         }
 
         return count($deletedIds);

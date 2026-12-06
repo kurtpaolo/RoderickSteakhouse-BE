@@ -8,11 +8,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class InventoryItem extends Model
 {
+    public const LOW_STOCK_THRESHOLD = 5;
     protected $fillable = [
         'menu_item_id',
         'item_name',
         'category',
-        'unit',
         'current_stock',
         'minimum_threshold',
     ];
@@ -39,6 +39,6 @@ class InventoryItem extends Model
     // Flag items that are at or below their minimum stock warning threshold
     public function isLowStock(): bool
     {
-        return $this->current_stock <= $this->minimum_threshold;
+        return $this->current_stock <= self::LOW_STOCK_THRESHOLD;
     }
 }

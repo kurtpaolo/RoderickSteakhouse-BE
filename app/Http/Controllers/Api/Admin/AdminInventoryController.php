@@ -24,9 +24,8 @@ class AdminInventoryController extends Controller
                 'menu_item_id'      => $item->menu_item_id,
                 'item_name'         => $item->item_name,
                 'category'          => $item->category,
-                'unit'              => $item->unit,
+                'unit'              => 'quantity',
                 'current_stock'     => $item->current_stock,
-                'minimum_threshold' => $item->minimum_threshold,
                 'is_low_stock'      => $item->isLowStock(),
             ]);
 
@@ -53,51 +52,21 @@ class AdminInventoryController extends Controller
         ]);
     }
 
-    // Add a new primal cut or cellar bottle to track in the Meat Vault
-    public function store(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'menu_item_id'      => ['nullable', 'integer', 'exists:menu_items,id', 'unique:inventory_items,menu_item_id'],
-            'item_name'         => ['required', 'string', 'max:100'],
-            'category'          => ['required', 'string', 'max:50'],
-            'unit'              => ['required', 'in:kg,cuts,bottles,grams,liters,pieces'],
-            'current_stock'     => ['required', 'numeric', 'min:0'],
-            'minimum_threshold' => ['required', 'numeric', 'min:0'],
-        ]);
-
-        $item = InventoryItem::create($validated);
-
-        $newEntry = [
-            'id'                => (int) $item->id,
-            'menu_item_id'      => $item->menu_item_id ? (int) $item->menu_item_id : null,
-            'item_name'         => $item->item_name,
-            'category'          => $item->category,
-            'unit'              => $item->unit,
-            'current_stock'     => (float) $item->current_stock,
-            'minimum_threshold' => (float) $item->minimum_threshold,
-            'is_low_stock'      => $item->isLowStock(),
-        ];
-
-        MenuInventoryCache::syncInventoryItems([$item]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Inventory item created.',
-            'data'    => $newEntry,
-        ], 201);
-    }
-
-    // Log a stock change (restock, reservation hold, kitchen usage, waste, or adjustment)
+    // Direct quantity edits are recorded as the equivalent positive stock-in/out movement.
     public function storeTransaction(Request $request): JsonResponse
     {
+        if ($request->user()->roleName() !== 'admin' && !in_array($request->input('transaction_type'), ['stock_in', 'stock_out'], true)) {
+            abort(403, 'Only admins may correct inventory counts.');
+        }
         $staff = $request->user()->ensureStaffProfile();
 
         $validated = $request->validate([
             'inventory_item_id' => ['required', 'integer', 'exists:inventory_items,id'],
-            'reservation_id'    => ['nullable', 'integer', 'exists:reservations,id'],
-            'transaction_type'  => ['required', 'in:stock_in,stock_out,reservation_hold,waste,adjustment'],
-            'quantity'          => ['required', 'numeric', 'min:0'],
+            'reservation_id'    => ['prohibited'],
+            'transaction_type'  => ['required', 'in:stock_in,stock_out,adjustment'],
+            'quantity'          => ['required', 'integer', 'min:0', 'max:2147483647'],
             'reference_note'    => ['nullable', 'string', 'max:255'],
+            'expected_quantity' => ['required_if:transaction_type,adjustment', 'integer', 'min:0'],
         ]);
 
         if ($validated['transaction_type'] !== 'adjustment' && (float) $validated['quantity'] <= 0) {
@@ -109,8 +78,10 @@ class AdminInventoryController extends Controller
 
         $result = DB::transaction(function () use ($validated, $staff) {
             $item = InventoryItem::lockForUpdate()->findOrFail($validated['inventory_item_id']);
-            $qty = (float) $validated['quantity'];
+            if ($validated['transaction_type'] === 'adjustment' && (int)$item->current_stock !== (int)$validated['expected_quantity']) { abort(409, 'Quantity changed. Refresh and recount before saving.'); }
+            $qty = (int) $validated['quantity'];
             $type = $validated['transaction_type'];
+            $previousStock = (int)$item->current_stock;
 
             $newStock = match ($type) {
                 'stock_in'   => $item->current_stock + $qty,
@@ -119,35 +90,69 @@ class AdminInventoryController extends Controller
             };
 
             if ($newStock < 0) {
-                abort(422, "Insufficient stock for {$item->item_name}. Available: {$item->current_stock} {$item->unit}.");
+                return [
+                    'conflict' => true,
+                    'item'     => $item,
+                ];
             }
 
             $item->update(['current_stock' => $newStock]);
 
-            $transaction = InventoryTransaction::create([
+            $difference = (int)$newStock - $previousStock;
+
+            $transaction = $difference === 0 ? null : InventoryTransaction::create([
                 'inventory_item_id'  => $item->id,
                 'reservation_id'     => $validated['reservation_id'] ?? null,
-                'transaction_type'   => $type,
-                'quantity'           => $qty,
-                'reference_note'     => $validated['reference_note'] ?? null,
+                'transaction_type'   => $difference > 0 ? 'stock_in' : 'stock_out',
+                'quantity'           => abs($difference),
+                'reference_note'     => null,
                 'logged_by_staff_id' => $staff->id,
             ]);
 
-            return [$item, $transaction];
+            return [
+                'conflict'    => false,
+                'item'        => $item,
+                'transaction' => $transaction,
+            ];
         });
 
-        [$item, $transaction] = $result;
+        if (!empty($result['conflict'])) {
+            /** @var InventoryItem $latest */
+            $latest = $result['item'];
+            MenuInventoryCache::syncInventoryItems([$latest]);
+
+            return response()->json([
+                'success' => false,
+                'code'    => 'INSUFFICIENT_STOCK',
+                'message' => "Insufficient stock for {$latest->item_name}. Current stock is {$latest->current_stock}.",
+                'data'    => [
+                    'item_id'           => (int) $latest->id,
+                    'menu_item_id'      => $latest->menu_item_id ? (int) $latest->menu_item_id : null,
+                    'unit'              => 'quantity',
+                    'current_stock'     => (float) $latest->current_stock,
+                    'remaining_stock'   => (float) $latest->current_stock,
+                    'is_low_stock'      => $latest->isLowStock(),
+                    'low_stock_warning' => $latest->isLowStock(),
+                ],
+            ], 409);
+        }
+
+        /** @var InventoryItem $item */
+        $item = $result['item'];
+        /** @var InventoryTransaction $transaction */
+        $transaction = $result['transaction'];
 
         MenuInventoryCache::syncInventoryItems([$item]);
 
         return response()->json([
             'success' => true,
             'message' => 'Inventory transaction logged.',
+            'version' => MenuInventoryCache::getAdminSyncVersion(),
             'data'    => [
-                'transaction_id'    => $transaction->id,
+                'transaction_id'    => $transaction?->id,
                 'item_id'           => $item->id,
-                'transaction_type'  => $transaction->transaction_type,
-                'quantity'          => $transaction->quantity,
+                'transaction_type'  => $transaction?->transaction_type,
+                'quantity'          => $transaction?->quantity ?? 0,
                 'current_stock'     => (float) $item->current_stock,
                 'remaining_stock'   => $item->current_stock,
                 'is_low_stock'      => $item->isLowStock(),

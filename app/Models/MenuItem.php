@@ -16,7 +16,7 @@ class MenuItem extends Model
         'description',
         'price',
         'image_path',
-        'is_available',
+        'is_available', 'archived_at',
     ];
 
     protected function casts(): array
@@ -48,6 +48,13 @@ class MenuItem extends Model
     {
         if (!$this->image_path) {
             return null;
+        }
+
+        $catalogBase = rtrim((string) config('filesystems.disks.r2_public.url'), '/');
+        if ($catalogBase !== '' && str_starts_with($this->image_path, $catalogBase.'/')) {
+            return Storage::disk('r2_public')->temporaryUrl(
+                substr($this->image_path, strlen($catalogBase) + 1), now()->addHours(12)
+            );
         }
 
         if (str_starts_with($this->image_path, 'http://') || str_starts_with($this->image_path, 'https://') || str_starts_with($this->image_path, '/')) {

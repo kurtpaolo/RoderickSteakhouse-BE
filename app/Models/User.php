@@ -12,6 +12,8 @@ class User extends Authenticatable
 {
     use HasApiTokens, Notifiable;
 
+    protected $attributes = ['is_active' => true];
+
     protected $fillable = [
         'role_id',
         'email',
@@ -27,6 +29,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 

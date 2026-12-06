@@ -2,9 +2,7 @@
 
 namespace App\Providers;
 
-use App\Models\CachedPersonalAccessToken;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,6 +19,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Sanctum::usePersonalAccessTokenModel(CachedPersonalAccessToken::class);
+        // Use Sanctum's standard token lookup so role changes take effect immediately.
     }
 }

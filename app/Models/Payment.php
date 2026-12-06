@@ -16,6 +16,7 @@ class Payment extends Model
         'proof_image_path',
         'payment_reference_no',
         'amount',
+        'proof_sha256', 'table_component', 'meal_component',
         'status',
         'verified_by_staff_id',
         'verified_at',

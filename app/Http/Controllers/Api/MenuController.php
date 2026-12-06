@@ -19,7 +19,7 @@ class MenuController extends Controller
             $rows = DB::table('menu_items')
                 ->join('categories', 'categories.id', '=', 'menu_items.category_id')
                 ->leftJoin('inventory_items', 'inventory_items.menu_item_id', '=', 'menu_items.id')
-                ->where('menu_items.is_available', true)
+                ->where('menu_items.is_available', true)->whereNull('menu_items.archived_at')
                 ->orderBy('menu_items.category_id')
                 ->orderBy('menu_items.id')
                 ->select([
@@ -55,7 +55,7 @@ class MenuController extends Controller
                     'image_url'       => $model->imageUrl(),
                     'is_available'    => (bool) $r->is_available,
                     'stock_remaining' => $stockRemaining,
-                    'in_stock'        => $stockRemaining === null ? true : $stockRemaining > 0,
+                    'in_stock'        => $stockRemaining !== null && $stockRemaining > 0,
                 ];
             })->values();
 

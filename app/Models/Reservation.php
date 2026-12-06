@@ -8,6 +8,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Reservation extends Model
 {
+    protected static function booted(): void
+    {
+        static::saved(function (self $reservation) {
+            if (!$reservation->wasRecentlyCreated && !$reservation->wasChanged('status')) return;
+            $code=$reservation->reservation_code; $status=$reservation->status; $id=$reservation->id;
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($id,$code,$status) {
+                try {
+                    $guest=self::find($id)?->customer?->user;
+                    $guest?->notify(new \App\Notifications\ReservationNotice($code,$status));
+                } catch (\Throwable $error) {
+                    report($error); // Delivery failures must not undo a committed booking.
+                }
+            });
+        });
+    }
+
     protected $fillable = [
         'reservation_code',
         'customer_id',
@@ -20,7 +36,7 @@ class Reservation extends Model
         'meal_deposit_amount',
         'total_amount',
         'special_requests',
-        'status',
+        'status', 'hold_expires_at', 'cancellation_reason', 'cancelled_at',
     ];
 
     protected function casts(): array
@@ -55,5 +71,10 @@ class Reservation extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function requests(): HasMany
+    {
+        return $this->hasMany(ReservationRequest::class);
     }
 }

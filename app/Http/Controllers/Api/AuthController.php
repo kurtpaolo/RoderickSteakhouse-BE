@@ -15,18 +15,19 @@ class AuthController extends Controller
     // Register a new patron account and create their customer profile
     public function register(Request $request): JsonResponse
     {
+        if (is_string($request->input('email'))) $request->merge(['email'=>strtolower(trim($request->input('email')))]);
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:60'],
             'last_name'  => ['required', 'string', 'max:60'],
             'email'      => ['required', 'string', 'lowercase', 'email', 'max:150', 'unique:users,email'],
             'phone'      => ['required', 'string', 'max:25', 'regex:/^(\+?[0-9\s\-\(\)]+)$/'],
-            'password'   => ['required', 'confirmed', 'min:8'],
+            'password'   => ['required', 'string', 'confirmed', 'min:12', 'max:72', function($attribute,$value,$fail){ if (strlen($value)>72) $fail('Password must fit within 72 UTF-8 bytes.'); }],
         ]);
 
         // Create both user login and customer profile together so one cannot exist without the other
         $user = DB::transaction(function () use ($validated) {
             $user = User::create([
-                'role_id'  => 1, // Default to customer
+                'role_id'  => \App\Models\Role::where('name','customer')->firstOrFail()->id,
                 'email'    => $validated['email'],
                 'password' => $validated['password'],
             ]);
@@ -60,11 +61,14 @@ class AuthController extends Controller
 
         $normalizedEmail = strtolower(trim($validated['email']));
 
+        abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('users', 'is_active'), 503,
+            'Database setup is incomplete. Import the current database/sql/schema.sql before signing in.');
+
         $user = User::with(['role', 'customer', 'staff'])
             ->where('email', $normalizedEmail)
             ->first();
 
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
+        if (!$user || !$user->is_active || !Hash::check($validated['password'], $user->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid email or password.',

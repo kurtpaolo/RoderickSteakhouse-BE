@@ -9,7 +9,7 @@ class ReservationItem extends Model
 {
     protected $fillable = [
         'reservation_id',
-        'menu_item_id',
+        'menu_item_id', 'item_name',
         'quantity',
         'unit_price',
         'subtotal',

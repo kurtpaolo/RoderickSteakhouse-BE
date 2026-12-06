@@ -41,13 +41,13 @@ class AdminMenuController extends Controller
         $validated = $request->validate([
             'category_id'       => ['required', 'integer', 'exists:categories,id'],
             'name'              => ['required', 'string', 'max:120'],
-            'description'       => ['required', 'string'],
+            'description'       => ['required', 'string', 'max:5000'],
             'price'             => ['required', 'numeric', 'min:0', 'max:999999.99'],
             'is_available'      => ['sometimes', 'boolean'],
             'image'             => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,avif', 'max:4096'],
-            'unit'              => ['nullable', 'in:kg,cuts,bottles,grams,liters,pieces'],
-            'current_stock'     => ['nullable', 'numeric', 'min:0'],
-            'minimum_threshold' => ['nullable', 'numeric', 'min:0'],
+            'unit'              => ['prohibited'],
+            'current_stock'     => ['nullable', 'integer', 'min:0', 'max:2147483647'],
+            'minimum_threshold' => ['prohibited'],
         ]);
 
         $imagePath = null;
@@ -56,11 +56,9 @@ class AdminMenuController extends Controller
         }
 
         $category = Category::findOrFail($validated['category_id']);
-        $catLower = strtolower($category->name);
-        $defaultUnit = str_contains($catLower, 'wine') ? 'bottles' : (str_contains($catLower, 'steak') ? 'cuts' : 'pieces');
 
         try {
-            [$item, $inv] = DB::transaction(function () use ($validated, $imagePath, $category, $defaultUnit) {
+            [$item, $inv] = DB::transaction(function () use ($validated, $imagePath, $category) {
                 $item = MenuItem::create([
                     'category_id'  => $validated['category_id'],
                     'name'         => $validated['name'],
@@ -74,11 +72,13 @@ class AdminMenuController extends Controller
                     'menu_item_id'      => $item->id,
                     'item_name'         => $item->name,
                     'category'          => $category->name,
-                    'unit'              => $validated['unit'] ?? $defaultUnit,
-                    'current_stock'     => $validated['current_stock'] ?? 12,
-                    'minimum_threshold' => $validated['minimum_threshold'] ?? 4,
+                    'current_stock'     => $validated['current_stock'] ?? 0,
+                    'minimum_threshold' => InventoryItem::LOW_STOCK_THRESHOLD,
                 ]);
 
+                if ($inv->current_stock > 0) {
+                    InventoryTransaction::create(['inventory_item_id' => $inv->id, 'transaction_type' => 'stock_in', 'quantity' => $inv->current_stock, 'reference_note' => 'Opening quantity', 'logged_by_staff_id' => request()->user()->ensureStaffProfile()->id]);
+                }
                 return [$item, $inv];
             });
         } catch (\Throwable $e) {
@@ -108,13 +108,13 @@ class AdminMenuController extends Controller
         $validated = $request->validate([
             'category_id'       => ['sometimes', 'integer', 'exists:categories,id'],
             'name'              => ['sometimes', 'string', 'max:120'],
-            'description'       => ['sometimes', 'string'],
+            'description'       => ['sometimes', 'string', 'max:5000'],
             'price'             => ['sometimes', 'numeric', 'min:0', 'max:999999.99'],
             'is_available'      => ['sometimes', 'boolean'],
             'image'             => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,avif', 'max:4096'],
-            'unit'              => ['nullable', 'in:kg,cuts,bottles,grams,liters,pieces'],
-            'current_stock'     => ['nullable', 'numeric', 'min:0'],
-            'minimum_threshold' => ['nullable', 'numeric', 'min:0'],
+            'unit'              => ['prohibited'],
+            'current_stock'     => ['prohibited'],
+            'minimum_threshold' => ['prohibited'],
         ]);
 
         $oldImagePath = $item->image_path;
@@ -130,6 +130,7 @@ class AdminMenuController extends Controller
             ->all();
         if (array_key_exists('is_available', $validated)) {
             $menuFields['is_available'] = (bool) $validated['is_available'];
+            if ($menuFields['is_available']) $menuFields['archived_at'] = null;
         }
 
         try {
@@ -141,46 +142,14 @@ class AdminMenuController extends Controller
 
                 $inv = InventoryItem::where('menu_item_id', $item->id)->lockForUpdate()->first();
                 if ($inv) {
-                    $prevStock = (float) $inv->current_stock;
-                    $invUpdates = [
-                        'item_name' => $item->name,
-                        'category'  => $catName,
-                    ];
-                    if (!empty($validated['unit'])) {
-                        $invUpdates['unit'] = $validated['unit'];
-                    }
-                    if (array_key_exists('minimum_threshold', $validated) && $validated['minimum_threshold'] !== null) {
-                        $invUpdates['minimum_threshold'] = (float) $validated['minimum_threshold'];
-                    }
-                    if (array_key_exists('current_stock', $validated) && $validated['current_stock'] !== null) {
-                        $invUpdates['current_stock'] = (float) $validated['current_stock'];
-                    }
-
-                    $inv->update($invUpdates);
-
-                    if (
-                        array_key_exists('current_stock', $validated) &&
-                        $validated['current_stock'] !== null &&
-                        abs((float) $validated['current_stock'] - $prevStock) > 0.0001
-                    ) {
-                        InventoryTransaction::create([
-                            'inventory_item_id'  => $inv->id,
-                            'transaction_type'   => 'adjustment',
-                            'quantity'           => (float) $validated['current_stock'],
-                            'reference_note'     => 'Updated via Admin Menu edit',
-                            'logged_by_staff_id' => $staff->id,
-                        ]);
-                    }
+                    $inv->update(['item_name' => $item->name, 'category' => $catName]);
                 } else {
-                    $catLower = strtolower($catName);
-                    $defaultUnit = str_contains($catLower, 'wine') ? 'bottles' : (str_contains($catLower, 'steak') ? 'cuts' : 'pieces');
                     $inv = InventoryItem::create([
                         'menu_item_id'      => $item->id,
                         'item_name'         => $item->name,
                         'category'          => $catName,
-                        'unit'              => $validated['unit'] ?? $defaultUnit,
-                        'current_stock'     => $validated['current_stock'] ?? 12,
-                        'minimum_threshold' => $validated['minimum_threshold'] ?? 4,
+                        'current_stock'     => $validated['current_stock'] ?? 0,
+                        'minimum_threshold' => InventoryItem::LOW_STOCK_THRESHOLD,
                     ]);
                 }
 
@@ -212,8 +181,12 @@ class AdminMenuController extends Controller
 
     public function toggleAvailability(int $id): JsonResponse
     {
-        $item = MenuItem::findOrFail($id);
-        $item->update(['is_available' => !$item->is_available]);
+        $item = DB::transaction(function () use ($id) {
+            $item = MenuItem::lockForUpdate()->findOrFail($id);
+            abort_if($item->archived_at && request()->user()->roleName() !== 'admin',403,'Only admins can restore archived menu items.');
+            $item->update(['is_available' => !$item->is_available, 'archived_at' => null]);
+            return $item;
+        });
 
         $formatted = $this->formatItem($item->load(['category:id,name', 'inventoryItem']));
         $this->syncCachesAfterMenuChange($formatted);
@@ -228,27 +201,9 @@ class AdminMenuController extends Controller
     public function destroy(int $id): JsonResponse
     {
         $item = MenuItem::findOrFail($id);
-
-        if ($item->reservationItems()->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'This dish has past pre-orders and cannot be deleted. Mark it sold out instead.',
-            ], 409);
-        }
-
-        $imagePath = $item->image_path;
-        $item->delete();
-
-        if ($this->isR2Key($imagePath)) {
-            Storage::disk('r2_public')->delete($imagePath);
-        }
-
-        $this->syncCachesAfterMenuChange(null, $id);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Menu item deleted.',
-        ]);
+        $item->update(['is_available' => false, 'archived_at' => now()]);
+        $this->syncCachesAfterMenuChange($this->formatItem($item->load(['category', 'inventoryItem'])));
+        return response()->json(['success' => true, 'message' => 'Dish archived; history retained.']);
     }
 
     private function formatItem(MenuItem $item): array
@@ -266,10 +221,10 @@ class AdminMenuController extends Controller
             'image_path'        => $item->image_path,
             'image_url'         => $item->imageUrl(),
             'is_available'      => (bool) $item->is_available,
+            'is_archived' => $item->archived_at !== null,
             'stock_remaining'   => $stockRemaining,
-            'in_stock'          => $stockRemaining === null ? true : $stockRemaining > 0,
-            'inventory_unit'    => $inv?->unit,
-            'minimum_threshold' => $inv ? (float) $inv->minimum_threshold : null,
+            'in_stock'          => $stockRemaining !== null && $stockRemaining > 0,
+            'inventory_unit'    => 'quantity',
             'is_low_stock'      => $inv ? $inv->isLowStock() : false,
         ];
     }
@@ -277,69 +232,9 @@ class AdminMenuController extends Controller
     // Update cached public menu & admin overview in-place to avoid cold DB rebuilds
     private function syncCachesAfterMenuChange(?array $item, ?int $deletedId = null): void
     {
-        $targetId = $deletedId ?? ($item['id'] ?? null);
-        if (!$targetId) {
-            return;
-        }
-
-        $publicCache = Cache::get(MenuController::CACHE_KEY);
-        if (is_array($publicCache) && isset($publicCache['items'])) {
-            $items = collect($publicCache['items'])
-                ->reject(fn ($i) => (int) ($i['id'] ?? 0) === $targetId);
-
-            if ($item && !empty($item['is_available'])) {
-                $items->push([
-                    'id'              => $item['id'],
-                    'category_id'     => $item['category_id'],
-                    'name'            => $item['name'],
-                    'description'     => $item['description'],
-                    'price'           => $item['price'],
-                    'image_url'       => $item['image_url'],
-                    'is_available'    => true,
-                    'stock_remaining' => $item['stock_remaining'] ?? null,
-                    'in_stock'        => $item['in_stock'] ?? true,
-                ]);
-            }
-
-            $sortedItems = $items->sortBy([['category_id', 'asc'], ['id', 'asc']])->values();
-            $categories = collect($publicCache['categories'] ?? []);
-            if ($item && !empty($item['is_available']) && !$categories->contains(fn ($c) => (int) ($c['id'] ?? 0) === $item['category_id'])) {
-                $categories->push([
-                    'id'   => $item['category_id'],
-                    'name' => $item['category'] ?? 'Category',
-                ]);
-            }
-
-            Cache::put(MenuController::CACHE_KEY, [
-                'categories' => $categories->sortBy('id')->values()->all(),
-                'items'      => $sortedItems->all(),
-            ], 1800);
-        }
-
-        $overviewCache = Cache::get(AdminReservationController::OVERVIEW_CACHE_KEY);
-        if (is_array($overviewCache) && isset($overviewCache['menu_items'])) {
-            $menuItems = collect($overviewCache['menu_items'])
-                ->reject(fn ($i) => (int) ($i['id'] ?? 0) === $targetId);
-
-            if ($item) {
-                $menuItems->push($item);
-            }
-
-            $overviewCache['menu_items'] = $menuItems
-                ->sortBy([['category_id', 'asc'], ['id', 'asc']])
-                ->values()
-                ->all();
-
-            if ($deletedId !== null && isset($overviewCache['inventory'])) {
-                $overviewCache['inventory'] = collect($overviewCache['inventory'])
-                    ->reject(fn ($inv) => (int) ($inv['menu_item_id'] ?? 0) === $deletedId)
-                    ->values()
-                    ->all();
-            }
-
-            MenuInventoryCache::recomputeOverviewStats($overviewCache);
-            Cache::put(AdminReservationController::OVERVIEW_CACHE_KEY, $overviewCache, 300);
-        }
+        Cache::forget(MenuController::CACHE_KEY);
+        Cache::forget(AdminReservationController::OVERVIEW_CACHE_KEY);
+        MenuInventoryCache::bumpAdminSyncVersion();
     }
 
     private function isR2Key(?string $path): bool

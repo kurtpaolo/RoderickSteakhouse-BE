@@ -9,6 +9,7 @@ RUN apt-get update \
         libpq-dev \
         libzip-dev \
         unzip \
+        supervisor \
     && docker-php-ext-install pdo_pgsql pgsql bcmath opcache zip \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
@@ -43,6 +44,8 @@ RUN composer dump-autoload --optimize --no-dev \
 # Normalize line endings and install entrypoint script
 COPY docker/start.sh /usr/local/bin/start.sh
 RUN sed -i 's/\r$//' /usr/local/bin/start.sh && chmod +x /usr/local/bin/start.sh
+
+COPY docker/supervisor.conf /etc/supervisor/conf.d/roderick.conf
 
 EXPOSE 8080
 
