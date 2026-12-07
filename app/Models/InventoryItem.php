@@ -14,15 +14,13 @@ class InventoryItem extends Model
         'item_name',
         'category',
         'current_stock',
-        'minimum_threshold',
     ];
 
     protected function casts(): array
     {
         return [
             'menu_item_id' => 'integer',
-            'current_stock' => 'float',
-            'minimum_threshold' => 'float',
+            'current_stock' => 'integer',
         ];
     }
 

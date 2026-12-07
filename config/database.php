@@ -17,6 +17,7 @@ return [
             'prefix'         => '',
             'prefix_indexes' => true,
             'search_path'    => 'public',
+            'timezone'       => 'Asia/Manila',
             'sslmode'        => env('DB_SSLMODE', 'require'),
             'options'        => extension_loaded('pdo_pgsql') ? [
                 PDO::ATTR_PERSISTENT => filter_var(env('DB_PERSISTENT', true), FILTER_VALIDATE_BOOLEAN),

@@ -11,7 +11,7 @@ class InventoryTransaction extends Model
         'inventory_item_id',
         'reservation_id',
         'transaction_type',
-        'quantity',
+        'quantity', 'released_quantity',
         'reference_note',
         'logged_by_staff_id',
     ];
@@ -19,7 +19,7 @@ class InventoryTransaction extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'float',
+            'quantity' => 'integer', 'released_quantity' => 'integer',
         ];
     }
 

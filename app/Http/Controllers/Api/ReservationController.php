@@ -102,7 +102,7 @@ class ReservationController extends Controller
     public function checkAvailability(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'date'           => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . now()->addDays(60)->toDateString()],
+            'date'           => \App\Support\BookingDates::rules(),
             'dining_area_id' => ['required', 'integer', 'min:1'],
             'guest_count'    => ['required', 'integer', 'min:1', 'max:20'],
         ]);
@@ -150,17 +150,18 @@ class ReservationController extends Controller
             return response()->json(['success' => true, 'data' => []]);
         }
 
-        $filter=$request->validate(['page'=>['nullable','integer','min:1','max:100000'],'status'=>['nullable','in:all,pending_payment,pending_verification,confirmed,seated,completed,cancelled']]);
+        $filter=$request->validate(['page'=>['nullable','integer','min:1','max:100000'],'status'=>['nullable','in:all,pending_verification,confirmed']]);
         $page=(int)($filter['page'] ?? 1); $status=$filter['status'] ?? 'all';
-        $ver = Cache::get(self::AVAILABILITY_VER_KEY, 1);
-        $cacheKey = "cust_res_v{$ver}_{$customer->id}_{$page}_{$status}";
+        $reviewStatus = \App\Support\BookingReview::STATUS_SQL;
+        $visibleHistory = "(COALESCE(r.cancellation_reason,'') NOT IN ('checkout_abandoned','expired')
+            OR EXISTS (SELECT 1 FROM payments p WHERE p.reservation_id = r.id))";
 
-        $reservations = (function () use ($customer, $page, $status) {
+        $reservations = (function () use ($customer, $page, $status, $visibleHistory, $reviewStatus) {
             $row = DB::selectOne("
                 SELECT COALESCE((
                     SELECT json_agg(row_to_json(res_rows)) FROM (
                         SELECT
-                            r.*,
+                            r.*, {$reviewStatus} AS review_status,
                             c.first_name,
                             c.last_name,
                             c.phone,
@@ -197,7 +198,7 @@ class ReservationController extends Controller
                         JOIN users u ON u.id = c.user_id
                         JOIN dining_areas da ON da.id = r.dining_area_id
                         LEFT JOIN dining_tables dt ON dt.id = r.dining_table_id
-                        WHERE r.customer_id = ? AND (? = 'all' OR r.status = ?)
+                        WHERE r.customer_id = ? AND {$visibleHistory} AND (? = 'all' OR ({$reviewStatus}) = ?)
                         ORDER BY r.created_at DESC LIMIT 5 OFFSET ?
                     ) res_rows
                 ), '[]'::json) AS payload
@@ -214,7 +215,6 @@ class ReservationController extends Controller
                         'receipt_number'       => $p['receipt_number'] ?? null,
                         'payment_type'         => $p['payment_type'],
                         'payment_method'       => $p['payment_method'],
-                        'payment_reference_no' => $p['payment_reference_no'] ?? null,
                         'proof_url'            => $model->proofUrl(),
                         'amount'               => (float) $p['amount'],
                         'status'               => $p['status'],
@@ -232,7 +232,6 @@ class ReservationController extends Controller
                         'status'                => $req['status'],
                         'reason'                => $req['reason'],
                         'proof_url'             => $model->proofUrl(),
-                        'payment_reference_no'  => $req['payment_reference_no'] ?? null,
                         'requested_date'        => $req['requested_date'] ?? null,
                         'requested_time_slot'   => $req['requested_time_slot'] ?? null,
                         'refund_channel'        => $req['refund_channel'] ?? null,
@@ -250,12 +249,19 @@ class ReservationController extends Controller
                     'reservation_date'     => $r['reservation_date'],
                     'time_slot'            => $r['time_slot'],
                     'guest_count'          => (int) $r['guest_count'],
+                    'duration_minutes' => (int)$r['duration_minutes'],
                     'dining_area_id'       => (int) $r['dining_area_id'],
                     'dining_area'          => $r['dining_area_name'],
                     'dining_table_id'      => $r['dining_table_id'] ? (int) $r['dining_table_id'] : null,
                     'assigned_table'       => $r['table_number'] ?? 'Pending Assignment',
                     'status'               => $r['status'],
+                    'review_status' => $r['review_status'],
+                    'decision_note' => $r['decision_note'] ?? null,
                     'cancellation_reason' => $r['cancellation_reason'] ?? null,
+                    'recovery_eligible' => $r['status'] === 'cancelled'
+                        && !($r['was_confirmed'] ?? false)
+                        && ($r['cancellation_reason'] ?? null) === 'admin_missed'
+                        && (\App\Support\PaymentLedger::credit((int)$r['id']) > 0 || collect($payments)->contains(fn ($p) => $p['status'] === 'pending_verification' && $p['proof_url'])),
                     'table_deposit_amount' => (float) $r['table_deposit_amount'],
                     'meal_deposit_amount'  => (float) $r['meal_deposit_amount'],
                     'total_amount'         => (float) $r['total_amount'],
@@ -277,7 +283,7 @@ class ReservationController extends Controller
         return response()->json([
             'success' => true,
             'data'    => $reservations,
-            'meta' => ['last_page'=>max(1,(int)ceil(Reservation::where('customer_id',$customer->id)->when($status !== 'all',fn($q)=>$q->where('status',$status))->count()/5))],
+            'meta' => ['last_page'=>max(1,(int)ceil(DB::table('reservations as r')->where('customer_id',$customer->id)->whereRaw($visibleHistory)->when($status !== 'all',fn($q)=>$q->whereRaw("({$reviewStatus}) = ?", [$status]))->count()/5))],
         ]);
     }
 
@@ -301,12 +307,10 @@ class ReservationController extends Controller
             $request->merge(['preordered_items' => $decoded]);
         }
 
-        if (is_string($request->input('payment_reference_no'))) $request->merge(['payment_reference_no'=>strtoupper(preg_replace('/[\s-]+/','',$request->input('payment_reference_no')))]);
-        $holding = $request->boolean('hold_only');
         $validated = $request->validate([
-            'hold_only' => ['sometimes','boolean'],
+            'expected_total' => ['sometimes', 'numeric', 'min:0'],
             'dining_area_id'                          => ['required', 'integer', 'exists:dining_areas,id'],
-            'reservation_date'                        => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:' . now()->addDays(60)->toDateString()],
+            'reservation_date'                        => \App\Support\BookingDates::rules(),
             'time_slot'                               => ['required', 'in:11:30:00,13:00:00,17:30:00,19:00:00,20:30:00'],
             'guest_count'                             => ['required', 'integer', 'min:1', 'max:20'],
             'special_requests'                        => ['nullable', 'string', 'max:140'],
@@ -316,9 +320,7 @@ class ReservationController extends Controller
             'preordered_items.*.cooking_preference'   => ['nullable', 'string', 'in:Rare,Medium-Rare,Medium,Medium-Well,Well-Done'],
             'preordered_items.*.special_instructions' => ['nullable', 'string', 'max:255'],
             'payment_method'                          => ['required', 'in:gcash'],
-            'payment_reference_no'                    => [$holding ? 'nullable' : 'required', 'string', 'max:80', 'unique:payments,payment_reference_no'],
-            'amount'                                  => ['required', 'numeric', 'min:1000', 'max:99999999.99', 'regex:/^\d{1,8}(\.\d{1,2})?$/'],
-            'proof_file'                              => [$holding ? 'nullable' : 'required', 'file', 'mimes:jpeg,jpg,png,webp,avif,pdf', 'max:4096'],
+            'proof_file'                              => ['required', 'file', 'mimes:jpeg,jpg,png,webp,avif,pdf', 'max:4096'],
         ]);
 
         $slotMoment = Carbon::parse("{$validated['reservation_date']} {$validated['time_slot']}");
@@ -330,13 +332,18 @@ class ReservationController extends Controller
         }
 
         abort_unless(\App\Support\SeatingAvailability::open($validated['reservation_date'],$validated['time_slot']),422,'The restaurant is closed for this seating.');
-        abort_if(Reservation::where('customer_id',$customer->id)->whereIn('status',['pending_verification','pending_payment'])->count() >= 3,429,'Please wait for review of your pending bookings.');
-        $proofHash = $holding ? null : hash_file('sha256', $request->file('proof_file')->getRealPath());
-        abort_if($proofHash && Payment::where('proof_sha256',$proofHash)->exists(),409,'This proof was already submitted.');
-        $proofPath = $holding ? null : Storage::disk('r2_private')->putFile('proofs', $request->file('proof_file'));
+        $proofHash = hash_file('sha256', $request->file('proof_file')->getRealPath());
+        abort_if(Payment::where('proof_sha256',$proofHash)->exists(),409,'This proof was already submitted.');
+        $proofPath = Storage::disk('r2_private')->putFile('proofs', $request->file('proof_file'));
 
+        abort_unless($proofPath, 503, 'Unable to store payment proof. Please retry with the same receipt.');
         try {
-            [$reservation, $touchedInventory] = DB::transaction(function () use ($validated, $customer, $proofPath, $proofHash, $holding) {
+            [$reservation, $touchedInventory] = DB::transaction(function () use ($validated, $customer, $proofPath, $proofHash) {
+                DB::table('users')->where('id', $customer->user_id)->lockForUpdate()->first();
+                $pendingCount = Reservation::where('customer_id', $customer->id)
+                    ->where('status', 'pending_verification')
+                    ->where('hold_expires_at', '>', now())->count();
+                abort_if($pendingCount >= 3, 429, 'Please wait for review of your pending bookings.');
                 $table = \App\Support\SeatingAvailability::tables((int)$validated['dining_area_id'],$validated['reservation_date'],$validated['time_slot'],(int)$validated['guest_count'],null,true)->first();
                 if (!$table) abort(409, 'No suitable table is available for this dining period.');
 
@@ -364,6 +371,7 @@ class ReservationController extends Controller
                     $subtotal = round($menuItem->price * $qty, 2);
                     $mealTotal = round($mealTotal + $subtotal, 2);
                     $requestedByMenuId[$menuItem->id] = ($requestedByMenuId[$menuItem->id] ?? 0) + $qty;
+                    abort_if($requestedByMenuId[$menuItem->id] > 10, 422, 'A dish is limited to 10 quantities per booking, including different cooking preferences.');
 
                     $itemsToInsert[] = [
                         'menu_item_id'         => $menuItem->id,
@@ -380,11 +388,9 @@ class ReservationController extends Controller
                 $quote = \App\Support\ReservationPricing::quote($tableDeposit,$mealTotal);
                 $mealAdditional = $quote['additional_preorder'];
                 $totalAmount = $quote['required_payment'];
+                abort_if(isset($validated['expected_total']) && round((float)$validated['expected_total'], 2) !== round((float)$totalAmount, 2),
+                    409, 'The booking total has changed. Contact the restaurant with your transfer receipt.');
                 abort_if($totalAmount > 99999999.99,422,'Pre-order exceeds the supported booking amount.');
-
-                if (round((float)$validated['amount'],2) < $totalAmount) {
-                    abort(422, 'Payment amount must cover the full reservation and pre-order deposit (₱' . number_format($totalAmount, 2) . ').');
-                }
 
                 // First-come-first-served inventory hold: verify & deduct locked stock immediately
                 $heldHolds = [];
@@ -418,12 +424,13 @@ class ReservationController extends Controller
                     'reservation_date'     => $validated['reservation_date'],
                     'time_slot'            => $validated['time_slot'],
                     'guest_count'          => $validated['guest_count'],
+                    'duration_minutes' => \App\Support\SeatingAvailability::duration((int)$validated['guest_count']),
                     'table_deposit_amount' => $tableDeposit,
                     'meal_deposit_amount'  => $mealAdditional,
                     'total_amount'         => $totalAmount,
                     'special_requests'     => $validated['special_requests'] ?? null,
-                    'status'               => $holding ? 'pending_payment' : 'pending_verification',
-                    'hold_expires_at'      => now()->addMinutes((int)config('reservations.verification_minutes',30)),
+                    'status'               => 'pending_verification',
+                    'hold_expires_at'      => Carbon::parse($validated['reservation_date'].' '.$validated['time_slot'], 'Asia/Manila'),
                 ]);
 
                 if (!empty($itemsToInsert)) {
@@ -451,22 +458,18 @@ class ReservationController extends Controller
                     InventoryTransaction::insert($holdTxRows);
                 }
 
-                if (!$holding) {
                 Payment::create([
                     'reservation_id'       => $reservation->id,
                     'payment_type'         => $mealAdditional > 0 ? 'meal_preorder' : 'table_deposit',
                     'payment_method'       => $validated['payment_method'],
                     'proof_image_path'     => $proofPath,
                     'proof_sha256'         => $proofHash, 'table_component' => $tableDeposit, 'meal_component' => $mealAdditional,
-                    'payment_reference_no' => $validated['payment_reference_no'] ?? null,
-                    'amount'               => $validated['amount'],
+                    'amount'               => $totalAmount,
                     'status'               => 'pending_verification',
                 ]);
 
-                }
-
                 return [$reservation, array_column($heldHolds, 'item')];
-            });
+            }, 3);
         } catch (\Throwable $e) {
             if ($proofPath) Storage::disk('r2_private')->delete($proofPath);
             if ($e instanceof \Illuminate\Database\QueryException && ($e->errorInfo[0] ?? null) === '23505') abort(409,'This reservation or payment proof was already submitted.');
@@ -486,25 +489,9 @@ class ReservationController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $holding ? 'Table and preorder quantities held. Complete your GCash payment before the hold expires.' : 'Reservation submitted for verification.',
+            'message' => 'Reservation submitted for verification.',
             'data'    => $formatted,
         ], 201);
-    }
-
-    public function releaseHold(Request $request, string $reservationCode): JsonResponse
-    {
-        $customer=$request->user()->customer;
-        $r=DB::transaction(function () use ($customer,$reservationCode) {
-            $r=Reservation::where('reservation_code',$reservationCode)->lockForUpdate()->firstOrFail();
-            abort_unless($customer && (int)$r->customer_id===(int)$customer->id,403);
-            abort_unless($r->status==='pending_payment' && !$r->payments()->exists(),422,'Only an unpaid checkout hold can be released.');
-            $r->update(['status'=>'cancelled','cancellation_reason'=>'checkout_abandoned','cancelled_at'=>now(),'dining_table_id'=>null]);
-            \App\Support\InventoryHold::release($r,null,'Checkout restarted');
-            return $r;
-        });
-        MenuInventoryCache::syncInventoryItems([]);
-        Cache::put(self::AVAILABILITY_VER_KEY,bin2hex(random_bytes(12)),3600);
-        return response()->json(['success'=>true]);
     }
 
     public function show(Request $request, string $reservationCode): JsonResponse
@@ -528,7 +515,7 @@ class ReservationController extends Controller
         ]);
     }
 
-    // Submit a patron appeal, reschedule request, or refund request for a cancelled booking
+    // Request recovery after staff missed the booked start.
     public function submitRequest(Request $request, string $reservationCode): JsonResponse
     {
         $user = $request->user()->loadMissing('customer');
@@ -553,11 +540,10 @@ class ReservationController extends Controller
         }
 
         $validated = $request->validate([
-            'request_type'          => ['required', 'in:appeal,reschedule,refund,cancel'],
+            'request_type'          => ['required', 'in:reschedule,refund'],
             'reason'                => ['required', 'string', 'min:5', 'max:600'],
-            'payment_reference_no'  => ['nullable', 'string', 'max:80'],
-            'proof_file'            => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,avif,pdf', 'max:4096'],
-            'requested_date'        => ['required_if:request_type,reschedule', 'nullable', 'date_format:Y-m-d', 'after:today', 'before_or_equal:' . now()->addDays(60)->toDateString()],
+            'proof_file'            => ['prohibited'],
+            'requested_date'        => \App\Support\BookingDates::rules('required_if:request_type,reschedule'),
             'requested_time_slot'   => ['required_if:request_type,reschedule', 'nullable', 'in:11:30:00,13:00:00,17:30:00,19:00:00,20:30:00'],
             'refund_channel'        => ['required_if:request_type,refund', 'nullable', 'in:gcash'],
             'refund_account_name'   => ['required_if:request_type,refund', 'nullable', 'string', 'max:120'],
@@ -565,77 +551,43 @@ class ReservationController extends Controller
         ]);
 
         $type = $validated['request_type'];
-        if ($reservation->status !== 'cancelled') {
-            abort_unless(in_array($reservation->status,['pending_verification','confirmed'],true) && in_array($type,['cancel','reschedule'],true),422,'This request is not available for the current booking state.');
-            abort_if(Carbon::parse($reservation->reservation_date.' '.$reservation->time_slot)->lt(now()->addHours((int)config('reservations.change_notice_hours',24))),422,'Online changes require 24 hours notice. Contact the restaurant for an exception.');
-        } else {
-            abort_if($type === 'cancel',422,'The reservation is already cancelled.');
-            if ($type !== 'refund') {
-                abort_if($reservation->cancellation_reason === 'expired',422,'The temporary hold expired. Make a new booking or request a refund for verified funds.');
-                abort_if($reservation->updated_at->lt(now()->subDays(7)),422,'The seven-day appeal window has expired.');
+        $updatedReservation = DB::transaction(function () use ($reservation, $customer, $validated, $type) {
+            $locked = Reservation::with('payments')->lockForUpdate()->findOrFail($reservation->id);
+
+            \App\Support\ReservationRecovery::assertEligible($locked);
+
+            if ($locked->status !== $reservation->status) {
+                abort(409, 'The booking changed. Refresh before submitting.');
             }
-            if ($type === 'refund') abort_if(\App\Support\PaymentLedger::credit($reservation->id) <= 0,422,'There are no verified funds awaiting refund.');
-        }
 
+            $hasPending = ReservationRequest::where('reservation_id', $locked->id)
+                ->where('status', 'pending')
+                ->exists();
 
-        if ($type === 'appeal' && $reservation->reservation_date && $reservation->time_slot) {
-            $slotMoment = Carbon::parse("{$reservation->reservation_date} {$reservation->time_slot}");
-            if ($slotMoment->lte(now())) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'The original seating date and time has already passed. Please submit an Appeal & Reschedule or Refund request instead.',
-                ], 422);
+            if ($hasPending || DB::table('reservations as r')->where('r.id',$locked->id)
+                ->whereRaw(\App\Support\BookingReview::UNPAID_APPROVED_REFUND_SQL)->exists()) {
+                abort(409, 'A pending request is already under review for this reservation.');
             }
-        }
 
-        $proofPath = null;
-        if ($request->hasFile('proof_file')) {
-            $proofPath = Storage::disk('r2_private')->putFile('appeals', $request->file('proof_file'));
-        }
-
-        try {
-            $updatedReservation = DB::transaction(function () use ($reservation, $customer, $validated, $type, $proofPath) {
-                $locked = Reservation::with('payments')->lockForUpdate()->findOrFail($reservation->id);
-
-                if ($locked->status !== $reservation->status) {
-                    abort(409, 'The booking changed. Refresh before submitting.');
-                }
-
-                $hasPending = ReservationRequest::where('reservation_id', $locked->id)
-                    ->where('status', 'pending')
-                    ->exists();
-
-                if ($hasPending) {
-                    abort(409, 'A pending request is already under review for this reservation.');
-                }
-
-                if ($type === 'reschedule' && \App\Support\SeatingAvailability::tables((int)$locked->dining_area_id,$validated['requested_date'],$validated['requested_time_slot'],(int)$locked->guest_count,$locked->id)->isEmpty()) {
-                    abort(409, 'No suitable table is open for this dining period.');
-                }
-
-                ReservationRequest::create([
-                    'reservation_id'        => $locked->id,
-                    'customer_id'           => $customer->id,
-                    'request_type'          => $type,
-                    'status'                => 'pending',
-                    'reason'                => trim($validated['reason']),
-                    'proof_image_path'      => $proofPath,
-                    'payment_reference_no'  => isset($validated['payment_reference_no']) ? trim((string) $validated['payment_reference_no']) ?: null : null,
-                    'requested_date'        => $type === 'reschedule' ? $validated['requested_date'] : null,
-                    'requested_time_slot'   => $type === 'reschedule' ? $validated['requested_time_slot'] : null,
-                    'refund_channel'        => $type === 'refund' ? $validated['refund_channel'] : null,
-                    'refund_account_name'   => $type === 'refund' ? trim((string) $validated['refund_account_name']) : null,
-                    'refund_account_number' => $type === 'refund' ? trim((string) $validated['refund_account_number']) : null,
-                ]);
-
-                return $locked->fresh();
-            });
-        } catch (\Throwable $e) {
-            if ($proofPath) {
-                Storage::disk('r2_private')->delete($proofPath);
+            if ($type === 'reschedule' && \App\Support\SeatingAvailability::tables((int)$locked->dining_area_id,$validated['requested_date'],$validated['requested_time_slot'],(int)$locked->guest_count,$locked->id,false,(int)$locked->duration_minutes)->isEmpty()) {
+                abort(409, 'No suitable table is open for this dining period.');
             }
-            throw $e;
-        }
+
+            ReservationRequest::create([
+                'reservation_id'        => $locked->id,
+                'customer_id'           => $customer->id,
+                'request_type'          => $type,
+                'status'                => 'pending',
+                'reason'                => trim($validated['reason']),
+                'requested_date'        => $type === 'reschedule' ? $validated['requested_date'] : null,
+                'requested_time_slot'   => $type === 'reschedule' ? $validated['requested_time_slot'] : null,
+                'refund_channel'        => $type === 'refund' ? $validated['refund_channel'] : null,
+                'refund_account_name'   => $type === 'refund' ? trim((string) $validated['refund_account_name']) : null,
+                'refund_account_number' => $type === 'refund' ? trim((string) $validated['refund_account_number']) : null,
+            ]);
+
+            return $locked->fresh();
+        });
 
         $formatted = ReservationFormatter::format($updatedReservation);
         Cache::put(self::AVAILABILITY_VER_KEY, bin2hex(random_bytes(12)), 3600);
@@ -645,8 +597,6 @@ class ReservationController extends Controller
         MenuInventoryCache::bumpAdminSyncVersion();
 
         $messages = [
-            'cancel'     => 'Your cancellation request has been submitted for management review.',
-            'appeal'     => 'Your payment appeal has been submitted for management review.',
             'reschedule' => 'Your reschedule request has been submitted for management review.',
             'refund'     => 'Your refund request has been submitted for management review.',
         ];

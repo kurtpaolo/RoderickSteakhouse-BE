@@ -11,18 +11,16 @@ final class InventoryHold
     /** Caller must hold the reservation row lock in a transaction. */
     public static function release(Reservation $reservation, ?int $staffId, string $reason): array
     {
-        $held = InventoryTransaction::where('reservation_id', $reservation->id)
-            ->where('transaction_type', 'reservation_hold')->selectRaw('inventory_item_id, SUM(quantity) AS total')
-            ->groupBy('inventory_item_id')->pluck('total', 'inventory_item_id');
-        $released = InventoryTransaction::where('reservation_id', $reservation->id)
-            ->where('transaction_type', 'stock_in')->where('reference_note', 'like', 'Hold release:%')
-            ->selectRaw('inventory_item_id, SUM(quantity) AS total')->groupBy('inventory_item_id')->pluck('total', 'inventory_item_id');
-        $items = InventoryItem::whereIn('id', $held->keys())->orderBy('id')->lockForUpdate()->get();
+        $holds = InventoryTransaction::where('reservation_id', $reservation->id)
+            ->where('transaction_type', 'reservation_hold')->whereColumn('released_quantity', '<', 'quantity')
+            ->orderBy('inventory_item_id')->orderBy('id')->get()->groupBy('inventory_item_id');
+        $items = InventoryItem::whereIn('id', $holds->keys())->orderBy('id')->lockForUpdate()->get();
         $changed = [];
         foreach ($items as $item) {
-            $quantity = max(0, (int)$held[$item->id] - (int)($released[$item->id] ?? 0));
+            $quantity = $holds[$item->id]->sum(fn ($hold) => (int)$hold->quantity - (int)$hold->released_quantity);
             if ($quantity === 0) continue;
             $item->increment('current_stock', $quantity);
+            foreach ($holds[$item->id] as $hold) $hold->update(['released_quantity'=>(int)$hold->quantity]);
             InventoryTransaction::create([
                 'inventory_item_id' => $item->id, 'reservation_id' => $reservation->id,
                 'transaction_type' => 'stock_in', 'quantity' => $quantity,

@@ -19,8 +19,8 @@ final class ReservationNotice extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)->subject('Reservation '.$this->code.' update')
-            ->line('Your reservation '.$this->code.' is now '.str_replace('_',' ',$this->status).'.')
-            ->line('Payment verification and any refund payout are recorded separately. Review your booking for details.')
+            ->line('Your reservation '.$this->code.' is now '.($this->status === 'pending_verification' ? 'awaiting verification' : $this->status).'.')
+            ->line('Open My Bookings to see the review details.')
             ->action('View bookings',rtrim(config('services.frontend_url'),'/').'/my-bookings');
     }
 }

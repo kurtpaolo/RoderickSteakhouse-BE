@@ -46,7 +46,7 @@ class MenuInventoryCache
             $reservations = $overviewCache['reservations'];
             $stats['total_reservations'] = count($reservations);
             $stats['pending_count'] = collect($reservations)
-                ->where('status', 'pending_verification')
+                ->where('review_status', 'pending_verification')
                 ->count();
             $stats['verified_revenue'] = (float) collect($reservations)
                 ->flatMap(fn ($r) => $r['payments'] ?? [])

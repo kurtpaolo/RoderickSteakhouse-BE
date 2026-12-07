@@ -10,6 +10,9 @@ class Reservation extends Model
 {
     protected static function booted(): void
     {
+        static::saving(function (self $reservation) {
+            if ($reservation->status === 'confirmed') $reservation->was_confirmed = true;
+        });
         static::saved(function (self $reservation) {
             if (!$reservation->wasRecentlyCreated && !$reservation->wasChanged('status')) return;
             $code=$reservation->reservation_code; $status=$reservation->status; $id=$reservation->id;
@@ -31,12 +34,12 @@ class Reservation extends Model
         'dining_table_id',
         'reservation_date',
         'time_slot',
-        'guest_count',
+        'guest_count', 'duration_minutes', 'was_confirmed',
         'table_deposit_amount',
         'meal_deposit_amount',
         'total_amount',
         'special_requests',
-        'status', 'hold_expires_at', 'cancellation_reason', 'cancelled_at',
+        'status', 'decision_note', 'hold_expires_at', 'cancellation_reason', 'cancelled_at',
     ];
 
     protected function casts(): array
@@ -45,6 +48,7 @@ class Reservation extends Model
             'table_deposit_amount' => 'float',
             'meal_deposit_amount' => 'float',
             'total_amount' => 'float',
+            'duration_minutes' => 'integer', 'was_confirmed' => 'boolean',
         ];
     }
 

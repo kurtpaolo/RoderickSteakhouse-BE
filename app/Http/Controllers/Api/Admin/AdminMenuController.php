@@ -73,7 +73,6 @@ class AdminMenuController extends Controller
                     'item_name'         => $item->name,
                     'category'          => $category->name,
                     'current_stock'     => $validated['current_stock'] ?? 0,
-                    'minimum_threshold' => InventoryItem::LOW_STOCK_THRESHOLD,
                 ]);
 
                 if ($inv->current_stock > 0) {
@@ -149,7 +148,6 @@ class AdminMenuController extends Controller
                         'item_name'         => $item->name,
                         'category'          => $catName,
                         'current_stock'     => $validated['current_stock'] ?? 0,
-                        'minimum_threshold' => InventoryItem::LOW_STOCK_THRESHOLD,
                     ]);
                 }
 

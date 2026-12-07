@@ -5,7 +5,6 @@ use App\Http\Controllers\Api\Admin\AdminMenuController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MenuController;
-use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ReservationController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,15 +27,12 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureAccountActive::cla
     Route::get('/reservations', [ReservationController::class, 'index']);
     Route::post('/reservations', [ReservationController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/reservations/{reservationCode}', [ReservationController::class, 'show']);
-    Route::post('/reservations/{reservationCode}/payments', [PaymentController::class, 'storeAdditionalPayment'])->middleware('throttle:10,1');
-    Route::post('/reservations/{reservationCode}/release-hold', [ReservationController::class, 'releaseHold']);
     Route::post('/reservations/{reservationCode}/requests', [ReservationController::class, 'submitRequest'])->middleware('throttle:10,1');
 
     // Staff & Admin Operations
     Route::middleware('role:admin,staff')->prefix('admin')->group(function () {
-        Route::middleware('role:admin')->post('/payments/{id}/review', [\App\Http\Controllers\Api\Admin\AdminPaymentController::class, 'review']);
-        Route::middleware('role:admin')->post('/payments/{id}/refund', [\App\Http\Controllers\Api\Admin\AdminPaymentController::class, 'refund']);
-        Route::middleware('role:admin')->post('/reservations/{id}/service', [\App\Http\Controllers\Api\Admin\AdminServiceController::class, 'update']);
+        Route::middleware('role:admin')->patch('/tables/{id}/service', [\App\Http\Controllers\Api\Admin\AdminTableController::class, 'update']);
+        Route::middleware('role:admin')->patch('/reservations/{id}/table', [\App\Http\Controllers\Api\Admin\AdminTableController::class, 'reassign']);
         Route::middleware('role:admin')->get('/free-tables', [AdminReservationController::class, 'freeTables']);
         Route::get('/operations', [AdminReservationController::class, 'operations']);
         Route::middleware('role:admin')->get('/overview', [AdminReservationController::class, 'overview']);

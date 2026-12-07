@@ -22,7 +22,7 @@ INSERT INTO public.categories (id, name, created_at, updated_at) VALUES (3, 'Sid
 INSERT INTO public.categories (id, name, created_at, updated_at) VALUES (4, 'Desserts', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 
 INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (1, 'Main Dining Hall', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
-INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (2, 'The Sommelier Cellar Vault', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
+INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (2, 'Wine Cellar', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (3, 'Skyline Mezzanine Terrace', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (4, 'The Chef Table Experience', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 
@@ -64,33 +64,33 @@ INSERT INTO public.menu_items (id, category_id, name, description, price, image_
 INSERT INTO public.menu_items (id, category_id, name, description, price, image_path, is_available, created_at, updated_at, archived_at) VALUES (11, 1, 'Slow-Smoked Prime Beef Short Ribs Board', 'Twelve-hour oak-smoked USDA Prime short ribs glazed in dark espresso beef jus, carved tableside with flaky Maldon sea salt.', 4400.00, 'https://pub-03f156e1cdaf47218fc8480826544128.r2.dev/menu/iOLD0QOPqG0TmQ8I8rupUaCqhyhojs3w22fChWAQ.webp', true, '2026-11-30 23:10:18+08', '2026-11-30 23:10:18+08', NULL);
 INSERT INTO public.menu_items (id, category_id, name, description, price, image_path, is_available, created_at, updated_at, archived_at) VALUES (12, 1, 'Herb-Crusted Prime Rib Roast', 'Slow-roasted prime rib encrusted in cracked black pepper, rosemary, and roasted garlic, served with horseradish cream and natural au jus.', 4900.00, 'https://pub-03f156e1cdaf47218fc8480826544128.r2.dev/menu/YUGa7NK36Qwvss9L1z52oHLoNaIGCPSY6cYdNeE4.webp', true, '2026-11-30 23:13:07+08', '2026-11-30 23:13:07+08', NULL);
 
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (2, 2, 'A5 Miyazaki Wagyu Striploin (300g)', 'Steaks', 10, 3, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:14+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (3, 3, 'USDA Prime Bone-In Ribeye (600g)', 'Steaks', 22, 6, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:17+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (6, 6, 'Caymus Vineyards Special Selection Cabernet 2018', 'Wines', 11, 3, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:24+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (7, 5, 'Château Margaux Premier Grand Cru Classé 2015', 'Wines', 4, 2, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:27+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (35, 8, 'Roasted Bone Marrow Canoes', 'Sides', 12, 4, '2026-12-01 13:57:30+08', '2026-12-01 13:57:30+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (37, 11, 'Slow-Smoked Prime Beef Short Ribs Board', 'Steaks', 12, 4, '2026-12-01 13:57:31+08', '2026-12-01 13:57:31+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (39, 13, 'Opus One Napa Valley Reserve Blend', 'Wines', 12, 4, '2026-12-01 13:57:33+08', '2026-12-01 13:57:33+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (40, 14, 'Dom Pérignon Rosé Vintage Champagne', 'Wines', 12, 4, '2026-12-01 13:57:33+08', '2026-12-01 13:57:33+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (41, 15, 'Estate Reserve Pinot Noir', 'Wines', 12, 4, '2026-12-01 13:57:34+08', '2026-12-01 13:57:34+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (42, 16, 'Krug Grande Cuvée Champagne Flight', 'Wines', 12, 4, '2026-12-01 13:57:35+08', '2026-12-01 13:57:35+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (43, 17, 'Parmesan Black Truffle Fries', 'Sides', 12, 4, '2026-12-01 13:57:35+08', '2026-12-01 13:57:35+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (44, 18, 'Wild Mushroom Velouté Soup', 'Sides', 12, 4, '2026-12-01 13:57:36+08', '2026-12-01 13:57:36+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (45, 19, 'Warm Dark Brownie & Bourbon Vanilla Gelato', 'Desserts', 12, 4, '2026-12-01 13:57:36+08', '2026-12-01 13:57:36+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (46, 20, 'Crispy Garlic & Mushroom Risotto', 'Sides', 12, 4, '2026-12-01 13:57:37+08', '2026-12-01 13:57:37+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (47, 21, 'Aged White Cheddar Mac & Cheese', 'Sides', 12, 4, '2026-12-01 13:57:38+08', '2026-12-01 13:57:38+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (48, 22, 'Classic Torched Vanilla Bean Crème Brûlée', 'Desserts', 12, 4, '2026-12-01 13:57:38+08', '2026-12-01 13:57:38+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (49, 23, 'Rosemary & Flaky Sea Salt Focaccia', 'Sides', 12, 4, '2026-12-01 13:57:39+08', '2026-12-01 13:57:39+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (50, 24, 'Grilled Herb-Butter Brioche Toast', 'Sides', 12, 4, '2026-12-01 13:57:40+08', '2026-12-01 13:57:40+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (51, 25, 'Valrhona Dark Chocolate Fudge Torte', 'Desserts', 12, 4, '2026-12-01 13:57:41+08', '2026-12-01 13:57:41+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (52, 26, 'Triple-Layer Belgian Chocolate Ganache Cake', 'Desserts', 12, 4, '2026-12-01 13:57:41+08', '2026-12-01 13:57:41+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (53, 27, 'Blueberry Compote New York Cheesecake', 'Desserts', 12, 4, '2026-12-01 13:57:42+08', '2026-12-01 13:57:42+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (54, 28, 'Wild Raspberry Coulis Reserve Cheesecake', 'Desserts', 12, 4, '2026-12-01 13:57:43+08', '2026-12-01 13:57:43+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (5, 7, 'Perigord Black Truffle Pomme Purée', 'Sides', 0, 4, '2026-11-30 18:39:11.25942+08', '2026-12-07 01:07:37+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (36, 9, 'Smoked Madagascar Bourbon Vanilla Gelato', 'Desserts', 13, 4, '2026-12-01 13:57:31+08', '2026-12-07 01:32:34+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (38, 12, 'Herb-Crusted Prime Rib Roast', 'Steaks', 13, 4, '2026-12-01 13:57:32+08', '2026-12-07 01:32:35+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (4, 4, 'Snake River Farms American Wagyu Filet (250g)', 'Steaks', 17, 5, '2026-11-30 18:39:11.25942+08', '2026-12-07 01:32:35+08');
-INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, minimum_threshold, created_at, updated_at) VALUES (1, 1, '45-Day Dry-Aged Tomahawk (1.2kg)', 'Steaks', 15, 4, '2026-11-30 18:39:11.25942+08', '2026-12-06 21:25:41+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (2, 2, 'A5 Miyazaki Wagyu Striploin (300g)', 'Steaks', 10, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:14+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (3, 3, 'USDA Prime Bone-In Ribeye (600g)', 'Steaks', 22, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:17+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (6, 6, 'Caymus Vineyards Special Selection Cabernet 2018', 'Wines', 11, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:24+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (7, 5, 'Château Margaux Premier Grand Cru Classé 2015', 'Wines', 4, '2026-11-30 18:39:11.25942+08', '2026-12-01 13:57:27+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (35, 8, 'Roasted Bone Marrow Canoes', 'Sides', 12, '2026-12-01 13:57:30+08', '2026-12-01 13:57:30+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (37, 11, 'Slow-Smoked Prime Beef Short Ribs Board', 'Steaks', 12, '2026-12-01 13:57:31+08', '2026-12-01 13:57:31+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (39, 13, 'Opus One Napa Valley Reserve Blend', 'Wines', 12, '2026-12-01 13:57:33+08', '2026-12-01 13:57:33+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (40, 14, 'Dom Pérignon Rosé Vintage Champagne', 'Wines', 12, '2026-12-01 13:57:33+08', '2026-12-01 13:57:33+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (41, 15, 'Estate Reserve Pinot Noir', 'Wines', 12, '2026-12-01 13:57:34+08', '2026-12-01 13:57:34+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (42, 16, 'Krug Grande Cuvée Champagne Flight', 'Wines', 12, '2026-12-01 13:57:35+08', '2026-12-01 13:57:35+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (43, 17, 'Parmesan Black Truffle Fries', 'Sides', 12, '2026-12-01 13:57:35+08', '2026-12-01 13:57:35+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (44, 18, 'Wild Mushroom Velouté Soup', 'Sides', 12, '2026-12-01 13:57:36+08', '2026-12-01 13:57:36+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (45, 19, 'Warm Dark Brownie & Bourbon Vanilla Gelato', 'Desserts', 12, '2026-12-01 13:57:36+08', '2026-12-01 13:57:36+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (46, 20, 'Crispy Garlic & Mushroom Risotto', 'Sides', 12, '2026-12-01 13:57:37+08', '2026-12-01 13:57:37+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (47, 21, 'Aged White Cheddar Mac & Cheese', 'Sides', 12, '2026-12-01 13:57:38+08', '2026-12-01 13:57:38+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (48, 22, 'Classic Torched Vanilla Bean Crème Brûlée', 'Desserts', 12, '2026-12-01 13:57:38+08', '2026-12-01 13:57:38+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (49, 23, 'Rosemary & Flaky Sea Salt Focaccia', 'Sides', 12, '2026-12-01 13:57:39+08', '2026-12-01 13:57:39+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (50, 24, 'Grilled Herb-Butter Brioche Toast', 'Sides', 12, '2026-12-01 13:57:40+08', '2026-12-01 13:57:40+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (51, 25, 'Valrhona Dark Chocolate Fudge Torte', 'Desserts', 12, '2026-12-01 13:57:41+08', '2026-12-01 13:57:41+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (52, 26, 'Triple-Layer Belgian Chocolate Ganache Cake', 'Desserts', 12, '2026-12-01 13:57:41+08', '2026-12-01 13:57:41+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (53, 27, 'Blueberry Compote New York Cheesecake', 'Desserts', 12, '2026-12-01 13:57:42+08', '2026-12-01 13:57:42+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (54, 28, 'Wild Raspberry Coulis Reserve Cheesecake', 'Desserts', 12, '2026-12-01 13:57:43+08', '2026-12-01 13:57:43+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (5, 7, 'Perigord Black Truffle Pomme Purée', 'Sides', 0, '2026-11-30 18:39:11.25942+08', '2026-12-07 01:07:37+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (36, 9, 'Smoked Madagascar Bourbon Vanilla Gelato', 'Desserts', 13, '2026-12-01 13:57:31+08', '2026-12-07 01:32:34+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (38, 12, 'Herb-Crusted Prime Rib Roast', 'Steaks', 13, '2026-12-01 13:57:32+08', '2026-12-07 01:32:35+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (4, 4, 'Snake River Farms American Wagyu Filet (250g)', 'Steaks', 17, '2026-11-30 18:39:11.25942+08', '2026-12-07 01:32:35+08');
+INSERT INTO public.inventory_items (id, menu_item_id, item_name, category, current_stock, created_at, updated_at) VALUES (1, 1, '45-Day Dry-Aged Tomahawk (1.2kg)', 'Steaks', 15, '2026-11-30 18:39:11.25942+08', '2026-12-06 21:25:41+08');
 
 INSERT INTO public.roles (id, name, created_at, updated_at) VALUES (1, 'customer', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 INSERT INTO public.roles (id, name, created_at, updated_at) VALUES (2, 'staff', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
@@ -101,6 +101,23 @@ SELECT pg_catalog.setval('public.categories_id_seq', 4, true);
 SELECT pg_catalog.setval('public.dining_areas_id_seq', 4, true);
 
 SELECT pg_catalog.setval('public.dining_tables_id_seq', 9, true);
+
+WITH layout(prefix, first_new, last_new, templates) AS (
+  VALUES
+    ('T-',  5, 12, ARRAY['T-01','T-02','T-03','T-04']),
+    ('V-',  3,  6, ARRAY['V-01','V-02']),
+    ('M-',  3,  9, ARRAY['M-01']),
+    ('CT-', 2,  3, ARRAY['CT-01'])
+)
+INSERT INTO public.dining_tables
+  (dining_area_id, table_number, min_capacity, max_capacity, status, created_at, updated_at)
+SELECT t.dining_area_id, l.prefix || lpad(n::text, 2, '0'),
+       t.min_capacity, t.max_capacity, 'available', now(), now()
+FROM layout l
+CROSS JOIN LATERAL generate_series(l.first_new, l.last_new) AS numbers(n)
+JOIN public.dining_tables t
+  ON t.table_number = l.templates[1 + (n - l.first_new) % cardinality(l.templates)]
+ON CONFLICT (table_number) DO NOTHING;
 
 SELECT pg_catalog.setval('public.inventory_items_id_seq', 55, true);
 

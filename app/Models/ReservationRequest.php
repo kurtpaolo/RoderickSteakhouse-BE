@@ -15,7 +15,6 @@ class ReservationRequest extends Model
         'status',
         'reason',
         'proof_image_path',
-        'payment_reference_no',
         'requested_date',
         'requested_time_slot',
         'refund_channel',
