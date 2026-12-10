@@ -76,13 +76,28 @@ class ReservationFormatter
 
     public static function computeSeatingPhase(Reservation $reservation): string
     {
-        if ($reservation->status === 'cancelled') {
+        return self::computeSeatingPhaseFromValues(
+            (string) $reservation->status,
+            (string) $reservation->reservation_date,
+            (string) $reservation->time_slot,
+            (int) ($reservation->duration_minutes ?: 120)
+        );
+    }
+
+    public static function computeSeatingPhaseFromValues(
+        string $status,
+        string $reservationDate,
+        string $timeSlot,
+        int $durationMinutes = 120,
+        ?Carbon $now = null
+    ): string {
+        if ($status === 'cancelled') {
             return 'voided';
         }
 
-        $now = now('Asia/Manila');
-        $start = Carbon::parse($reservation->reservation_date . ' ' . $reservation->time_slot, 'Asia/Manila');
-        $end = $start->copy()->addMinutes((int) ($reservation->duration_minutes ?: 120));
+        $now ??= now('Asia/Manila');
+        $start = Carbon::parse($reservationDate . ' ' . $timeSlot, 'Asia/Manila');
+        $end = $start->copy()->addMinutes(max(1, $durationMinutes));
 
         if ($end->lte($now)) {
             return 'completed';

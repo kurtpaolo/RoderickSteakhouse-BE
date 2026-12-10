@@ -226,6 +226,21 @@ class AdminReservationController extends Controller
 
         Cache::put($cacheKey . ':version', $currentVersion, 300);
 
+        // Recompute seating_phase against live Philippine time even when serving from cache.
+        if (!empty($data['reservations'])) {
+            $nowPh = now('Asia/Manila');
+            foreach ($data['reservations'] as &$reservationRow) {
+                $reservationRow['seating_phase'] = ReservationFormatter::computeSeatingPhaseFromValues(
+                    (string) ($reservationRow['status'] ?? 'confirmed'),
+                    (string) ($reservationRow['reservation_date'] ?? ''),
+                    (string) ($reservationRow['time_slot'] ?? ''),
+                    (int) ($reservationRow['duration_minutes'] ?? 120),
+                    $nowPh
+                );
+            }
+            unset($reservationRow);
+        }
+
         return response()->json([
             'success'   => true,
             'unchanged' => false,

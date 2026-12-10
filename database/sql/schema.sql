@@ -723,6 +723,7 @@ BEGIN
     PERFORM 1 FROM public.users WHERE id = p_actor_user_id FOR UPDATE;
     SELECT t.id INTO out_dining_table_id FROM public.fn_available_tables(p_dining_area_id, p_reservation_date, p_time_slot, p_guest_count::integer, NULL, v_duration::integer, TRUE) t LIMIT 1;
     IF out_dining_table_id IS NULL THEN RAISE EXCEPTION 'No suitable table is available for this dining period.' USING ERRCODE = 'RSH01'; END IF;
+    PERFORM 1 FROM public.menu_items mi WHERE mi.id IN (SELECT (elem->>'menu_item_id')::integer FROM jsonb_array_elements(v_items) elem) ORDER BY mi.id ASC FOR SHARE;
     FOR v_item IN SELECT value FROM jsonb_array_elements(v_items) LOOP
         v_menu_id := (v_item->>'menu_item_id')::integer; v_qty := (v_item->>'quantity')::integer;
         SELECT mi.price, mi.name INTO v_unit_price, v_dish_name FROM public.menu_items mi WHERE mi.id = v_menu_id AND mi.is_available = TRUE AND mi.archived_at IS NULL;
