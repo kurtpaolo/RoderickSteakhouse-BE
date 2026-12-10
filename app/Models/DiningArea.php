@@ -9,7 +9,15 @@ class DiningArea extends Model
 {
     protected $fillable = [
         'name',
+        'table_deposit_amount',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'table_deposit_amount' => 'float',
+        ];
+    }
 
     public function tables(): HasMany
     {

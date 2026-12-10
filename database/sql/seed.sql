@@ -21,10 +21,10 @@ INSERT INTO public.categories (id, name, created_at, updated_at) VALUES (2, 'Win
 INSERT INTO public.categories (id, name, created_at, updated_at) VALUES (3, 'Sides', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 INSERT INTO public.categories (id, name, created_at, updated_at) VALUES (4, 'Desserts', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 
-INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (1, 'Main Dining Hall', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
-INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (2, 'Wine Cellar', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
-INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (3, 'Skyline Mezzanine Terrace', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
-INSERT INTO public.dining_areas (id, name, created_at, updated_at) VALUES (4, 'The Chef Table Experience', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
+INSERT INTO public.dining_areas (id, name, table_deposit_amount, created_at, updated_at) VALUES (1, 'Main Dining Hall', 1500.00, '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
+INSERT INTO public.dining_areas (id, name, table_deposit_amount, created_at, updated_at) VALUES (2, 'Wine Cellar', 4000.00, '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
+INSERT INTO public.dining_areas (id, name, table_deposit_amount, created_at, updated_at) VALUES (3, 'Skyline Mezzanine Terrace', 2500.00, '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
+INSERT INTO public.dining_areas (id, name, table_deposit_amount, created_at, updated_at) VALUES (4, 'The Chef Table Experience', 8500.00, '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 
 INSERT INTO public.dining_tables (id, dining_area_id, table_number, min_capacity, max_capacity, status, created_at, updated_at) VALUES (8, 3, 'M-02', 2, 4, 'maintenance', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');
 INSERT INTO public.dining_tables (id, dining_area_id, table_number, min_capacity, max_capacity, status, created_at, updated_at) VALUES (1, 1, 'T-01', 2, 4, 'available', '2026-11-30 18:39:11.25942+08', '2026-11-30 18:39:11.25942+08');

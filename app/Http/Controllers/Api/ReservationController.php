@@ -112,7 +112,7 @@ class ReservationController extends Controller
                 'dining_area' => [
                     'id'                     => $areaId,
                     'name'                   => $area['name'] ?? 'Dining Area',
-                    'required_table_deposit' => 1000.00,
+                    'required_table_deposit' => (float) ($area['required_table_deposit'] ?? 1500.00),
                 ],
                 'slots' => $slots,
             ],
