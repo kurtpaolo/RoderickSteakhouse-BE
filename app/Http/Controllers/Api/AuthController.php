@@ -16,15 +16,17 @@ class AuthController extends Controller
     public function register(Request $request): JsonResponse
     {
         if (is_string($request->input('email'))) $request->merge(['email'=>strtolower(trim($request->input('email')))]);
+        if (is_string($request->input('phone'))) $request->merge(['phone'=>preg_replace('/\D+/', '', $request->input('phone'))]);
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:60', 'regex:/^(?=.*\p{L})[\p{L}\s.\'-]+$/u'],
             'last_name'  => ['required', 'string', 'max:60', 'regex:/^(?=.*\p{L})[\p{L}\s.\'-]+$/u'],
             'email'      => ['required', 'string', 'lowercase', 'email', 'max:150', 'unique:users,email'],
-            'phone'      => ['required', 'string', 'max:25', 'regex:/^(\+?[0-9\s\-\(\)]+)$/'],
-            'password'   => ['required', 'string', 'confirmed', 'min:12', 'max:72', function($attribute,$value,$fail){ if (strlen($value)>72) $fail('Password must fit within 72 UTF-8 bytes.'); }],
+            'phone'      => ['required', 'string', 'regex:/^\d{11}$/'],
+            'password'   => ['required', 'string', 'confirmed', 'min:8', 'max:72', function($attribute,$value,$fail){ if (strlen($value)>72) $fail('Password must fit within 72 UTF-8 bytes.'); }],
         ], [
             'first_name.regex' => 'First name may only contain letters, spaces, periods, hyphens, and apostrophes.',
             'last_name.regex'  => 'Last name may only contain letters, spaces, periods, hyphens, and apostrophes.',
+            'phone.regex'      => 'Phone number must be exactly 11 digits.',
         ]);
 
         // Create both user login and customer profile together so one cannot exist without the other
