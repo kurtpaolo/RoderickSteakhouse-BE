@@ -9,12 +9,17 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 
 class AuthController extends Controller
 {
     // Register a new patron account and create their customer profile
     public function register(Request $request): JsonResponse
     {
+        if ($conflict = $this->activeSessionConflictResponse($request)) {
+            return $conflict;
+        }
+
         if (is_string($request->input('email'))) $request->merge(['email'=>strtolower(trim($request->input('email')))]);
         if (is_string($request->input('phone'))) $request->merge(['phone'=>preg_replace('/\D+/', '', $request->input('phone'))]);
         $validated = $request->validate([
@@ -59,9 +64,14 @@ class AuthController extends Controller
     // Check email/password against Supabase users table and return a Sanctum API token
     public function login(Request $request): JsonResponse
     {
+        if ($conflict = $this->activeSessionConflictResponse($request)) {
+            return $conflict;
+        }
+
         $validated = $request->validate([
             'email'    => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
+            'portal'   => ['nullable', 'string', 'in:admin'],
         ]);
 
         $normalizedEmail = strtolower(trim($validated['email']));
@@ -78,6 +88,14 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Invalid email or password.',
             ], 401);
+        }
+
+        // Reject customer credentials on the Operations Portal before issuing any token
+        if (($validated['portal'] ?? null) === 'admin' && !in_array($user->roleName(), ['admin', 'staff'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Access denied. Staff or Administrator account required.',
+            ], 403);
         }
 
         $token = $user->createToken('spa-token')->plainTextToken;
@@ -108,6 +126,51 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Signed out successfully.',
         ]);
+    }
+
+    // Block signing in or registering while another active session token is still attached to this browser
+    private function activeSessionConflictResponse(Request $request): ?JsonResponse
+    {
+        if (!$this->findActiveBearerUser($request)) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'code'    => 'ACTIVE_SESSION_CONFLICT',
+            'message' => 'Another account is already signed in on this browser. Please sign out first before switching accounts.',
+        ], 409);
+    }
+
+    // Check whether the incoming Bearer token belongs to a live, non-expired, active user
+    private function findActiveBearerUser(Request $request): ?User
+    {
+        $plainTextToken = $request->bearerToken();
+        if (!$plainTextToken) {
+            return null;
+        }
+
+        $tokenModel = Sanctum::personalAccessTokenModel();
+        $accessToken = $tokenModel::findToken($plainTextToken);
+        if (!$accessToken) {
+            return null;
+        }
+
+        if ($accessToken->expires_at && $accessToken->expires_at->isPast()) {
+            return null;
+        }
+
+        $expiration = config('sanctum.expiration');
+        if ($expiration && $accessToken->created_at && $accessToken->created_at->lte(now()->subMinutes((int) $expiration))) {
+            return null;
+        }
+
+        $tokenable = $accessToken->tokenable;
+        if (!($tokenable instanceof User) || !$tokenable->is_active) {
+            return null;
+        }
+
+        return $tokenable;
     }
 
     // Shape user + profile cleanly for the Vue frontend
