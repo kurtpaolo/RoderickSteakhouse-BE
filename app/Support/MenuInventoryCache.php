@@ -34,8 +34,7 @@ class MenuInventoryCache
     public static function syncInventoryItems(iterable $inventoryItems): void
     {
         Cache::forget(MenuController::CACHE_KEY);
-        Cache::forget(AdminReservationController::OVERVIEW_CACHE_KEY);
-        self::bumpAdminSyncVersion();
+        AdminReservationController::forgetOverviewCache();
     }
 
     public static function recomputeOverviewStats(array &$overviewCache): void
@@ -45,8 +44,11 @@ class MenuInventoryCache
         if (isset($overviewCache['reservations']) && is_array($overviewCache['reservations'])) {
             $reservations = $overviewCache['reservations'];
             $stats['total_reservations'] = count($reservations);
-            $stats['pending_count'] = collect($reservations)
-                ->where('review_status', 'pending_verification')
+            $stats['confirmed_count'] = collect($reservations)
+                ->where('status', 'confirmed')
+                ->count();
+            $stats['cancelled_count'] = collect($reservations)
+                ->where('status', 'cancelled')
                 ->count();
             $stats['verified_revenue'] = (float) collect($reservations)
                 ->flatMap(fn ($r) => $r['payments'] ?? [])

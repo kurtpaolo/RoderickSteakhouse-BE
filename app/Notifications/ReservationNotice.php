@@ -18,9 +18,11 @@ final class ReservationNotice extends Notification implements ShouldQueue
     public function via(object $notifiable): array { return ['mail']; }
     public function toMail(object $notifiable): MailMessage
     {
+        $label = $this->status === 'cancelled' ? 'voided' : $this->status;
+
         return (new MailMessage)->subject('Reservation '.$this->code.' update')
-            ->line('Your reservation '.$this->code.' is now '.($this->status === 'pending_verification' ? 'awaiting verification' : $this->status).'.')
-            ->line('Open My Bookings to see the review details.')
-            ->action('View bookings',rtrim(config('services.frontend_url'),'/').'/my-bookings');
+            ->line('Your reservation '.$this->code.' is now '.$label.'.')
+            ->line('Open My Bookings to view your reservation details and digital receipt.')
+            ->action('View bookings', rtrim(config('services.frontend_url'), '/').'/my-bookings');
     }
 }

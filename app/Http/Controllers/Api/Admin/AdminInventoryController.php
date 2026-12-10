@@ -5,28 +5,28 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
+use App\Support\DatabaseExceptionMapper;
 use App\Support\MenuInventoryCache;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AdminInventoryController extends Controller
 {
-    // List all Meat Vault & Cellar stock levels plus recent stock audit logs
+    // Read stock items directly from the PostgreSQL vw_inventory_status view plus recent stock logs.
     public function index(): JsonResponse
     {
-        $items = InventoryItem::orderBy('category')
-            ->orderBy('item_name')
+        $items = DB::table('vw_inventory_status')
             ->get()
-            ->map(fn (InventoryItem $item) => [
-                'id'                => $item->id,
-                'menu_item_id'      => $item->menu_item_id,
-                'item_name'         => $item->item_name,
-                'category'          => $item->category,
-                'unit'              => 'quantity',
-                'current_stock'     => $item->current_stock,
-                'is_low_stock'      => $item->isLowStock(),
+            ->map(fn ($item) => [
+                'id'            => (int) $item->id,
+                'menu_item_id'  => (int) $item->menu_item_id,
+                'item_name'     => $item->item_name,
+                'category'      => $item->category,
+                'unit'          => $item->unit,
+                'current_stock' => (int) $item->current_stock,
+                'is_low_stock'  => (bool) $item->is_low_stock,
             ]);
 
         $recentTransactions = InventoryTransaction::with(['inventoryItem', 'loggedByStaff'])
@@ -39,7 +39,9 @@ class AdminInventoryController extends Controller
                 'transaction_type' => $tx->transaction_type,
                 'quantity'         => $tx->quantity,
                 'reference_note'   => $tx->reference_note,
-                'logged_by'        => $tx->loggedByStaff ? trim($tx->loggedByStaff->first_name . ' ' . $tx->loggedByStaff->last_name) : null,
+                'logged_by'        => $tx->loggedByStaff
+                    ? trim($tx->loggedByStaff->first_name . ' ' . $tx->loggedByStaff->last_name)
+                    : null,
                 'created_at'       => $tx->created_at?->toIso8601String(),
             ]);
 
@@ -52,13 +54,14 @@ class AdminInventoryController extends Controller
         ]);
     }
 
-    // Direct quantity edits are recorded as the equivalent positive stock-in/out movement.
+    // Record stock_in, stock_out, or adjustment via CALL public.sp_adjust_inventory().
     public function storeTransaction(Request $request): JsonResponse
     {
-        if ($request->user()->roleName() !== 'admin' && !in_array($request->input('transaction_type'), ['stock_in', 'stock_out'], true)) {
+        $user = $request->user();
+        if ($user->roleName() !== 'admin' && !in_array($request->input('transaction_type'), ['stock_in', 'stock_out'], true)) {
             abort(403, 'Only admins may correct inventory counts.');
         }
-        $staff = $request->user()->ensureStaffProfile();
+        $staff = $user->ensureStaffProfile();
 
         $validated = $request->validate([
             'inventory_item_id' => ['required', 'integer', 'exists:inventory_items,id'],
@@ -69,94 +72,67 @@ class AdminInventoryController extends Controller
             'expected_quantity' => ['required_if:transaction_type,adjustment', 'integer', 'min:0'],
         ]);
 
-        if ($validated['transaction_type'] !== 'adjustment' && (float) $validated['quantity'] <= 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Quantity must be greater than zero for this transaction type.',
-            ], 422);
-        }
+        try {
+            $result = DB::transaction(function () use ($validated, $staff, $user) {
+                return DB::selectOne(
+                    'CALL public.sp_adjust_inventory(?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)',
+                    [
+                        (int) $validated['inventory_item_id'],
+                        (int) $staff->id,
+                        (int) $user->id,
+                        $validated['transaction_type'],
+                        (int) $validated['quantity'],
+                        isset($validated['expected_quantity']) ? (int) $validated['expected_quantity'] : null,
+                        $validated['reference_note'] ?? null,
+                    ]
+                );
+            }, 3);
+        } catch (QueryException $e) {
+            if (DatabaseExceptionMapper::sqlState($e) === 'RSH02') {
+                $latest = InventoryItem::find($validated['inventory_item_id']);
+                if ($latest) {
+                    MenuInventoryCache::syncInventoryItems([$latest]);
+                }
 
-        $result = DB::transaction(function () use ($validated, $staff) {
-            $item = InventoryItem::lockForUpdate()->findOrFail($validated['inventory_item_id']);
-            if ($validated['transaction_type'] === 'adjustment' && (int)$item->current_stock !== (int)$validated['expected_quantity']) { abort(409, 'Quantity changed. Refresh and recount before saving.'); }
-            $qty = (int) $validated['quantity'];
-            $type = $validated['transaction_type'];
-            $previousStock = (int)$item->current_stock;
-
-            $newStock = match ($type) {
-                'stock_in'   => $item->current_stock + $qty,
-                'adjustment' => $qty,
-                default      => $item->current_stock - $qty,
-            };
-
-            if ($newStock < 0) {
-                return [
-                    'conflict' => true,
-                    'item'     => $item,
-                ];
+                return response()->json([
+                    'success' => false,
+                    'code'    => 'INSUFFICIENT_STOCK',
+                    'message' => DatabaseExceptionMapper::cleanMessage($e),
+                    'data'    => $latest ? [
+                        'item_id'           => (int) $latest->id,
+                        'menu_item_id'      => $latest->menu_item_id ? (int) $latest->menu_item_id : null,
+                        'unit'              => 'quantity',
+                        'current_stock'     => (float) $latest->current_stock,
+                        'remaining_stock'   => (float) $latest->current_stock,
+                        'is_low_stock'      => $latest->isLowStock(),
+                        'low_stock_warning' => $latest->isLowStock(),
+                    ] : null,
+                ], 409);
             }
 
-            $item->update(['current_stock' => $newStock]);
-
-            $difference = (int)$newStock - $previousStock;
-
-            $transaction = $difference === 0 ? null : InventoryTransaction::create([
-                'inventory_item_id'  => $item->id,
-                'reservation_id'     => $validated['reservation_id'] ?? null,
-                'transaction_type'   => $difference > 0 ? 'stock_in' : 'stock_out',
-                'quantity'           => abs($difference),
-                'reference_note'     => null,
-                'logged_by_staff_id' => $staff->id,
-            ]);
-
-            return [
-                'conflict'    => false,
-                'item'        => $item,
-                'transaction' => $transaction,
-            ];
-        });
-
-        if (!empty($result['conflict'])) {
-            /** @var InventoryItem $latest */
-            $latest = $result['item'];
-            MenuInventoryCache::syncInventoryItems([$latest]);
-
-            return response()->json([
-                'success' => false,
-                'code'    => 'INSUFFICIENT_STOCK',
-                'message' => "Insufficient stock for {$latest->item_name}. Current stock is {$latest->current_stock}.",
-                'data'    => [
-                    'item_id'           => (int) $latest->id,
-                    'menu_item_id'      => $latest->menu_item_id ? (int) $latest->menu_item_id : null,
-                    'unit'              => 'quantity',
-                    'current_stock'     => (float) $latest->current_stock,
-                    'remaining_stock'   => (float) $latest->current_stock,
-                    'is_low_stock'      => $latest->isLowStock(),
-                    'low_stock_warning' => $latest->isLowStock(),
-                ],
-            ], 409);
+            if ($mapped = DatabaseExceptionMapper::toResponse($e)) {
+                return $mapped;
+            }
+            throw $e;
         }
 
-        /** @var InventoryItem $item */
-        $item = $result['item'];
-        /** @var InventoryTransaction $transaction */
-        $transaction = $result['transaction'];
-
-        MenuInventoryCache::syncInventoryItems([$item]);
+        $newStock = (int) ($result->out_new_stock ?? 0);
+        $isLowStock = $newStock <= InventoryItem::LOW_STOCK_THRESHOLD;
+        MenuInventoryCache::syncInventoryItems([]);
 
         return response()->json([
             'success' => true,
             'message' => 'Inventory transaction logged.',
             'version' => MenuInventoryCache::getAdminSyncVersion(),
             'data'    => [
-                'transaction_id'    => $transaction?->id,
-                'item_id'           => $item->id,
-                'transaction_type'  => $transaction?->transaction_type,
-                'quantity'          => $transaction?->quantity ?? 0,
-                'current_stock'     => (float) $item->current_stock,
-                'remaining_stock'   => $item->current_stock,
-                'is_low_stock'      => $item->isLowStock(),
-                'low_stock_warning' => $item->isLowStock(),
+                'transaction_id'    => $result->out_transaction_id ? (int) $result->out_transaction_id : null,
+                'item_id'           => (int) $validated['inventory_item_id'],
+                'transaction_type'  => $result->out_recorded_type ?? null,
+                'quantity'          => (int) ($result->out_recorded_qty ?? 0),
+                'current_stock'     => (float) $newStock,
+                'remaining_stock'   => $newStock,
+                'is_low_stock'      => $isLowStock,
+                'low_stock_warning' => $isLowStock,
             ],
         ], 201);
     }

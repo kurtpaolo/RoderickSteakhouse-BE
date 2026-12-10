@@ -5,11 +5,10 @@ namespace App\Support;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
-use App\Models\ReservationRequest;
+use Carbon\Carbon;
 
 class ReservationFormatter
 {
-    // Format a reservation with its customer, table, pre-ordered meals, and R2 payment proof links
     public static function format(Reservation $reservation): array
     {
         $reservation->loadMissing([
@@ -18,37 +17,35 @@ class ReservationFormatter
             'diningTable',
             'items.menuItem',
             'payments',
-            'requests',
         ]);
 
         $customer = $reservation->customer;
+        $accountName = $customer ? trim($customer->first_name . ' ' . $customer->last_name) : null;
 
         return [
             'id'                   => $reservation->id,
             'reservation_code'     => $reservation->reservation_code,
+            'attendee_name'        => $reservation->attendee_name ?: $accountName,
             'reservation_date'     => $reservation->reservation_date,
             'time_slot'            => $reservation->time_slot,
             'guest_count'          => $reservation->guest_count,
-            'duration_minutes' => $reservation->duration_minutes,
+            'duration_minutes'     => $reservation->duration_minutes,
             'dining_area_id'       => $reservation->dining_area_id,
             'dining_area'          => $reservation->diningArea?->name,
             'dining_table_id'      => $reservation->dining_table_id,
-            'assigned_table'       => $reservation->diningTable?->table_number ?? 'Pending Assignment',
+            'assigned_table'       => $reservation->diningTable?->table_number ?? 'Unassigned',
             'status'               => $reservation->status,
-            'decision_note' => $reservation->decision_note,
-            'review_status' => \Illuminate\Support\Facades\DB::table('reservations as r')->where('r.id',$reservation->id)
-                ->selectRaw(BookingReview::STATUS_SQL.' AS review_status')->first()->review_status,
-            'cancellation_reason' => $reservation->cancellation_reason,
-            'recovery_eligible' => ReservationRecovery::eligible($reservation),
-            'hold_expires_at' => $reservation->hold_expires_at,
+            'seating_phase'        => self::computeSeatingPhase($reservation),
+            'decision_note'        => $reservation->decision_note,
+            'cancellation_reason'  => $reservation->cancellation_reason,
+            'cancelled_at'         => $reservation->cancelled_at?->toIso8601String(),
             'table_deposit_amount' => $reservation->table_deposit_amount,
             'meal_deposit_amount'  => $reservation->meal_deposit_amount,
             'total_amount'         => $reservation->total_amount,
-            'payment_summary'      => PaymentLedger::summary($reservation->id, (float)$reservation->total_amount),
             'special_requests'     => $reservation->special_requests,
             'customer'             => $customer ? [
                 'id'    => $customer->id,
-                'name'  => trim($customer->first_name . ' ' . $customer->last_name),
+                'name'  => $accountName,
                 'phone' => $customer->phone,
                 'email' => $customer->user?->email,
             ] : null,
@@ -65,33 +62,35 @@ class ReservationFormatter
             'payments' => $reservation->payments->map(fn (Payment $payment) => [
                 'id'                   => $payment->id,
                 'receipt_number'       => $payment->receipt_number,
+                'payment_reference_no' => $payment->payment_reference_no,
                 'payment_type'         => $payment->payment_type,
                 'payment_method'       => $payment->payment_method,
-                'proof_url'            => $payment->proofUrl(),
                 'amount'               => $payment->amount,
                 'status'               => $payment->status,
                 'verified_at'          => $payment->verified_at?->toIso8601String(),
                 'admin_notes'          => $payment->admin_notes,
             ])->values(),
-            'requests' => $reservation->requests
-                ->sortByDesc('id')
-                ->map(fn (ReservationRequest $req) => [
-                    'id'                    => (int) $req->id,
-                    'request_type'          => $req->request_type,
-                    'status'                => $req->status,
-                    'reason'                => $req->reason,
-                    'proof_url'             => $req->proofUrl(),
-                    'requested_date'        => $req->requested_date,
-                    'requested_time_slot'   => $req->requested_time_slot,
-                    'refund_channel'        => $req->refund_channel,
-                    'refund_account_name'   => $req->refund_account_name,
-                    'refund_account_number' => $req->refund_account_number,
-                    'admin_response'        => $req->admin_response,
-                    'resolved_at'           => $req->resolved_at?->toIso8601String(),
-                    'created_at'            => $req->created_at?->toIso8601String(),
-                ])
-                ->values(),
             'created_at' => $reservation->created_at?->toIso8601String(),
         ];
+    }
+
+    public static function computeSeatingPhase(Reservation $reservation): string
+    {
+        if ($reservation->status === 'cancelled') {
+            return 'voided';
+        }
+
+        $now = now('Asia/Manila');
+        $start = Carbon::parse($reservation->reservation_date . ' ' . $reservation->time_slot, 'Asia/Manila');
+        $end = $start->copy()->addMinutes((int) ($reservation->duration_minutes ?: 120));
+
+        if ($end->lte($now)) {
+            return 'completed';
+        }
+        if ($start->lte($now)) {
+            return 'in_progress';
+        }
+
+        return 'upcoming';
     }
 }

@@ -17,11 +17,14 @@ class AuthController extends Controller
     {
         if (is_string($request->input('email'))) $request->merge(['email'=>strtolower(trim($request->input('email')))]);
         $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:60'],
-            'last_name'  => ['required', 'string', 'max:60'],
+            'first_name' => ['required', 'string', 'max:60', 'regex:/^(?=.*\p{L})[\p{L}\s.\'-]+$/u'],
+            'last_name'  => ['required', 'string', 'max:60', 'regex:/^(?=.*\p{L})[\p{L}\s.\'-]+$/u'],
             'email'      => ['required', 'string', 'lowercase', 'email', 'max:150', 'unique:users,email'],
             'phone'      => ['required', 'string', 'max:25', 'regex:/^(\+?[0-9\s\-\(\)]+)$/'],
             'password'   => ['required', 'string', 'confirmed', 'min:12', 'max:72', function($attribute,$value,$fail){ if (strlen($value)>72) $fail('Password must fit within 72 UTF-8 bytes.'); }],
+        ], [
+            'first_name.regex' => 'First name may only contain letters, spaces, periods, hyphens, and apostrophes.',
+            'last_name.regex'  => 'Last name may only contain letters, spaces, periods, hyphens, and apostrophes.',
         ]);
 
         // Create both user login and customer profile together so one cannot exist without the other

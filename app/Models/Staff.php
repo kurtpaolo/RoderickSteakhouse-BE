@@ -21,11 +21,6 @@ class Staff extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function verifiedPayments(): HasMany
-    {
-        return $this->hasMany(Payment::class, 'verified_by_staff_id');
-    }
-
     public function inventoryTransactions(): HasMany
     {
         return $this->hasMany(InventoryTransaction::class, 'logged_by_staff_id');

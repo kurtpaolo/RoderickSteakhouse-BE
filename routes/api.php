@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\AdminAuditLogController;
 use App\Http\Controllers\Api\Admin\AdminInventoryController;
 use App\Http\Controllers\Api\Admin\AdminMenuController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
@@ -20,14 +21,13 @@ Route::get('/dining-areas', [ReservationController::class, 'diningAreas']);
 Route::get('/reservations/availability', [ReservationController::class, 'checkAvailability']);
 
 // Authenticated user endpoints (Patrons, Staff, and Admins)
-Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureAccountActive::class, \App\Http\Middleware\IdempotentMutation::class])->group(function () {
+Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureAccountActive::class])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
     Route::get('/reservations', [ReservationController::class, 'index']);
     Route::post('/reservations', [ReservationController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/reservations/{reservationCode}', [ReservationController::class, 'show']);
-    Route::post('/reservations/{reservationCode}/requests', [ReservationController::class, 'submitRequest'])->middleware('throttle:10,1');
 
     // Staff & Admin Operations
     Route::middleware('role:admin,staff')->prefix('admin')->group(function () {
@@ -37,10 +37,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureAccountActive::cla
         Route::get('/operations', [AdminReservationController::class, 'operations']);
         Route::middleware('role:admin')->get('/overview', [AdminReservationController::class, 'overview']);
         Route::middleware('role:admin')->get('/reservations', [AdminReservationController::class, 'index']);
-        Route::middleware('role:admin')->post('/reservations/{id}/approve', [AdminReservationController::class, 'approve']);
-        Route::middleware('role:admin')->post('/reservations/{id}/reject', [AdminReservationController::class, 'reject']);
         Route::middleware('role:admin')->post('/reservations/{id}/void', [AdminReservationController::class, 'void']);
-        Route::middleware('role:admin')->post('/reservation-requests/{requestId}/resolve', [AdminReservationController::class, 'resolveRequest']);
+        Route::middleware('role:admin')->get('/audit-logs', [AdminAuditLogController::class, 'index']);
 
         Route::get('/menu-items', [AdminMenuController::class, 'index']);
         Route::middleware('role:admin')->post('/menu-items', [AdminMenuController::class, 'store']);

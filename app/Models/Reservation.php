@@ -10,16 +10,15 @@ class Reservation extends Model
 {
     protected static function booted(): void
     {
-        static::saving(function (self $reservation) {
-            if ($reservation->status === 'confirmed') $reservation->was_confirmed = true;
-        });
         static::saved(function (self $reservation) {
             if (!$reservation->wasRecentlyCreated && !$reservation->wasChanged('status')) return;
-            $code=$reservation->reservation_code; $status=$reservation->status; $id=$reservation->id;
-            \Illuminate\Support\Facades\DB::afterCommit(function () use ($id,$code,$status) {
+            $code = $reservation->reservation_code;
+            $status = $reservation->status;
+            $id = $reservation->id;
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($id, $code, $status) {
                 try {
-                    $guest=self::find($id)?->customer?->user;
-                    $guest?->notify(new \App\Notifications\ReservationNotice($code,$status));
+                    $guest = self::find($id)?->customer?->user;
+                    $guest?->notify(new \App\Notifications\ReservationNotice($code, $status));
                 } catch (\Throwable $error) {
                     report($error); // Delivery failures must not undo a committed booking.
                 }
@@ -30,16 +29,21 @@ class Reservation extends Model
     protected $fillable = [
         'reservation_code',
         'customer_id',
+        'attendee_name',
         'dining_area_id',
         'dining_table_id',
         'reservation_date',
         'time_slot',
-        'guest_count', 'duration_minutes', 'was_confirmed',
+        'guest_count',
+        'duration_minutes',
         'table_deposit_amount',
         'meal_deposit_amount',
         'total_amount',
         'special_requests',
-        'status', 'decision_note', 'hold_expires_at', 'cancellation_reason', 'cancelled_at',
+        'status',
+        'decision_note',
+        'cancellation_reason',
+        'cancelled_at',
     ];
 
     protected function casts(): array
@@ -48,7 +52,8 @@ class Reservation extends Model
             'table_deposit_amount' => 'float',
             'meal_deposit_amount' => 'float',
             'total_amount' => 'float',
-            'duration_minutes' => 'integer', 'was_confirmed' => 'boolean',
+            'duration_minutes' => 'integer',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -75,10 +80,5 @@ class Reservation extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
-    }
-
-    public function requests(): HasMany
-    {
-        return $this->hasMany(ReservationRequest::class);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
 use App\Models\MenuItem;
+use App\Support\DatabaseExceptionMapper;
 use App\Support\MenuInventoryCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,8 +58,13 @@ class AdminMenuController extends Controller
 
         $category = Category::findOrFail($validated['category_id']);
 
+        $user = $request->user();
+        $staff = $user->ensureStaffProfile();
+
         try {
-            [$item, $inv] = DB::transaction(function () use ($validated, $imagePath, $category) {
+            [$item, $inv] = DB::transaction(function () use ($validated, $imagePath, $category, $user, $staff) {
+                DatabaseExceptionMapper::setActorContext((int) $user->id, (int) $staff->id);
+
                 $item = MenuItem::create([
                     'category_id'  => $validated['category_id'],
                     'name'         => $validated['name'],
@@ -76,7 +82,7 @@ class AdminMenuController extends Controller
                 ]);
 
                 if ($inv->current_stock > 0) {
-                    InventoryTransaction::create(['inventory_item_id' => $inv->id, 'transaction_type' => 'stock_in', 'quantity' => $inv->current_stock, 'reference_note' => 'Opening quantity', 'logged_by_staff_id' => request()->user()->ensureStaffProfile()->id]);
+                    InventoryTransaction::create(['inventory_item_id' => $inv->id, 'transaction_type' => 'stock_in', 'quantity' => $inv->current_stock, 'reference_note' => 'Opening quantity', 'logged_by_staff_id' => $staff->id]);
                 }
                 return [$item, $inv];
             });
@@ -133,8 +139,10 @@ class AdminMenuController extends Controller
         }
 
         try {
-            $staff = $request->user()->ensureStaffProfile();
-            DB::transaction(function () use ($item, $menuFields, $validated, $staff) {
+            $user = $request->user();
+            $staff = $user->ensureStaffProfile();
+            DB::transaction(function () use ($item, $menuFields, $validated, $user, $staff) {
+                DatabaseExceptionMapper::setActorContext((int) $user->id, (int) $staff->id);
                 $item->update($menuFields);
                 $item->load(['category:id,name']);
                 $catName = $item->category?->name ?? 'Menu';
@@ -179,9 +187,12 @@ class AdminMenuController extends Controller
 
     public function toggleAvailability(int $id): JsonResponse
     {
-        $item = DB::transaction(function () use ($id) {
+        $user = request()->user();
+        $staff = $user->ensureStaffProfile();
+        $item = DB::transaction(function () use ($id, $user, $staff) {
+            DatabaseExceptionMapper::setActorContext((int) $user->id, (int) $staff->id);
             $item = MenuItem::lockForUpdate()->findOrFail($id);
-            abort_if($item->archived_at && request()->user()->roleName() !== 'admin',403,'Only admins can restore archived menu items.');
+            abort_if($item->archived_at && $user->roleName() !== 'admin', 403, 'Only admins can restore archived menu items.');
             $item->update(['is_available' => !$item->is_available, 'archived_at' => null]);
             return $item;
         });
@@ -198,8 +209,14 @@ class AdminMenuController extends Controller
 
     public function destroy(int $id): JsonResponse
     {
-        $item = MenuItem::findOrFail($id);
-        $item->update(['is_available' => false, 'archived_at' => now()]);
+        $user = request()->user();
+        $staff = $user->ensureStaffProfile();
+        $item = DB::transaction(function () use ($id, $user, $staff) {
+            DatabaseExceptionMapper::setActorContext((int) $user->id, (int) $staff->id);
+            $item = MenuItem::lockForUpdate()->findOrFail($id);
+            $item->update(['is_available' => false, 'archived_at' => now()]);
+            return $item;
+        });
         $this->syncCachesAfterMenuChange($this->formatItem($item->load(['category', 'inventoryItem'])));
         return response()->json(['success' => true, 'message' => 'Dish archived; history retained.']);
     }
@@ -227,12 +244,11 @@ class AdminMenuController extends Controller
         ];
     }
 
-    // Update cached public menu & admin overview in-place to avoid cold DB rebuilds
+    // Clear cached public menu and admin overview after any menu change
     private function syncCachesAfterMenuChange(?array $item, ?int $deletedId = null): void
     {
         Cache::forget(MenuController::CACHE_KEY);
-        Cache::forget(AdminReservationController::OVERVIEW_CACHE_KEY);
-        MenuInventoryCache::bumpAdminSyncVersion();
+        AdminReservationController::forgetOverviewCache();
     }
 
     private function isR2Key(?string $path): bool
